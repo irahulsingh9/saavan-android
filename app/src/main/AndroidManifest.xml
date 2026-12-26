@@ -39,6 +39,26 @@
         <activity
             android:name=".LibraryActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".PersonalInfoActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DeleteAccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".OnboardingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PrivacyPolicyActivity"
+            android:exported="false" />
     </application>
 
 </manifest>
