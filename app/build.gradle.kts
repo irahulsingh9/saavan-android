@@ -32,8 +32,8 @@ android {
         applicationId = "com.saavan.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
 
         // Debug default: 10.0.2.2 is the host machine from the Android emulator.
         // Debug builds allow local HTTP only for this host (see src/debug network config).

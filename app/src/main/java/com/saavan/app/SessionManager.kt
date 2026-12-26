@@ -47,6 +47,10 @@ class SessionManager(context: Context) {
     /** GET with the access token. Refreshes once and retries on 401. */
     fun get(path: String): JSONObject = authorized { token -> AuthApi.get(path, token) }
 
+    /** GET returning a JSON array. */
+    fun getArray(path: String): org.json.JSONArray =
+        authorizedArray { token -> AuthApi.getArray(path, token) }
+
     /** POST with the access token. Refreshes once and retries on 401. */
     fun post(path: String, body: JSONObject): JSONObject =
         authorized { token -> AuthApi.post(path, body, token) }
@@ -64,6 +68,19 @@ class SessionManager(context: Context) {
             // Local tokens are still cleared when the server is unreachable.
         } finally {
             store.clear()
+        }
+    }
+
+    private fun authorizedArray(call: (String) -> org.json.JSONArray): org.json.JSONArray {
+        val token = accessToken() ?: throw ApiException("not logged in", 401)
+        return try {
+            call(token)
+        } catch (e: ApiException) {
+            if (e.code != 401) throw e
+            val refresh = store.refreshToken() ?: throw e
+            val fresh = AuthApi.refreshToken(refresh)
+            store.save(fresh.accessToken, fresh.refreshToken)
+            call(fresh.accessToken)
         }
     }
 

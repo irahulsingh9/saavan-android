@@ -39,6 +39,10 @@ object AuthApi {
     fun get(path: String, accessToken: String): JSONObject =
         request("GET", path, null, accessToken)
 
+    /** Authenticated GET returning a JSON array. */
+    fun getArray(path: String, accessToken: String): org.json.JSONArray =
+        org.json.JSONArray(requestText("GET", path, null, accessToken))
+
     /** Authenticated POST. Throws ApiException with code 401 when the access token is expired. */
     fun post(path: String, body: JSONObject, accessToken: String): JSONObject =
         request("POST", path, body, accessToken)
@@ -53,12 +57,12 @@ object AuthApi {
         return AuthTokens(access, refresh)
     }
 
-    private fun request(
+    private fun requestText(
         method: String,
         path: String,
         body: JSONObject?,
         accessToken: String?
-    ): JSONObject {
+    ): String {
         val base = ServerConfig.current
         if (base.isBlank()) throw ApiException("set the server link first")
         val url = URL(base.trimEnd('/') + path)
@@ -82,13 +86,23 @@ object AuthApi {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            val json = if (text.isBlank()) JSONObject() else JSONObject(text)
             if (code !in 200..299) {
-                throw ApiException(json.optString("error", "Server error ($code)"), code)
+                val err = if (text.isBlank()) "" else try { org.json.JSONObject(text).optString("error") } catch (_: Exception) { "" }
+                throw ApiException(err.ifBlank { "Server error ($code)" }, code)
             }
-            return json
+            return text
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun request(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        accessToken: String?
+    ): JSONObject {
+        val text = requestText(method, path, body, accessToken)
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
 }

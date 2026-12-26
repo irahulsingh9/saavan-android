@@ -51,23 +51,12 @@ class MainActivity : Activity() {
         aboutButton.setOnClickListener { showAbout() }
 
         if (session.hasSession()) {
-            logoutButton.isEnabled = true
-            showStatus(getString(R.string.session_active))
-            // Refresh an expired access token in the background so the next screen works at once.
-            Thread {
-                val token = try {
-                    session.accessToken()
-                } catch (_: Exception) {
-                    null
-                }
-                runOnUi {
-                    if (token == null && !session.hasSession()) {
-                        logoutButton.isEnabled = false
-                        showStatus(getString(R.string.logged_out))
-                    }
-                }
-            }.start()
+            // Already logged in: open the music screen.
+            startActivity(android.content.Intent(this, TracksActivity::class.java))
+            finish()
+            return
         }
+
     }
 
     private fun requestOtp() {
@@ -110,9 +99,10 @@ class MainActivity : Activity() {
                 session.save(tokens)
                 runOnUi {
                     setBusy(false, getString(R.string.logged_in_secure))
-                    logoutButton.isEnabled = true
                     otpInput.text.clear()
                     hideKeyboard()
+                    startActivity(android.content.Intent(this@MainActivity, TracksActivity::class.java))
+                    finish()
                 }
             } catch (e: Exception) {
                 runOnUi { setBusy(false, getString(R.string.error_prefix, e.message ?: "verify failed")) }
