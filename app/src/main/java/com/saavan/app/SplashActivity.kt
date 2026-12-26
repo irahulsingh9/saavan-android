@@ -168,12 +168,19 @@ class SplashView(context: Activity) : View(context) {
             paint.textSize = w * 0.12f
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = Typeface.DEFAULT_BOLD
+            paint.shader = android.graphics.LinearGradient(
+                cx - w * 0.12f, textBaseY, cx + w * 0.12f, textBaseY,
+                Color.WHITE, Color.parseColor("#6b6bff"), android.graphics.Shader.TileMode.CLAMP
+            )
             canvas.drawText("saavan", cx, textBaseY, paint)
+            paint.shader = null
 
             paint.color = teal
             paint.textSize = w * 0.045f
             paint.typeface = Typeface.DEFAULT
+            paint.letterSpacing = 0.35f
             canvas.drawText("MUSIC", cx, textBaseY + h * 0.06f, paint)
+            paint.letterSpacing = 0f
             paint.alpha = 255
         }
 
