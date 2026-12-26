@@ -6,6 +6,8 @@ import java.net.URL
 
 class ApiException(message: String) : Exception(message)
 
+data class AuthTokens(val accessToken: String, val refreshToken: String)
+
 object AuthApi {
 
     data class OtpRequestResult(val requestId: Long, val expiresIn: Int)
@@ -19,10 +21,25 @@ object AuthApi {
         )
     }
 
-    fun verifyOtp(phone: String, otp: String): String {
+    fun verifyOtp(phone: String, otp: String): AuthTokens {
         val body = JSONObject().put("phone", phone).put("otp", otp)
-        val json = post("/auth/otp/verify", body)
-        return json.optString("token")
+        return parseTokens(post("/auth/otp/verify", body))
+    }
+
+    fun refreshToken(refreshToken: String): AuthTokens {
+        val body = JSONObject().put("refreshToken", refreshToken)
+        return parseTokens(post("/auth/token/refresh", body))
+    }
+
+    fun logout(refreshToken: String) {
+        post("/auth/logout", JSONObject().put("refreshToken", refreshToken))
+    }
+
+    private fun parseTokens(json: JSONObject): AuthTokens {
+        val access = json.optString("accessToken")
+        val refresh = json.optString("refreshToken")
+        if (access.isBlank() || refresh.isBlank()) throw ApiException("invalid token response")
+        return AuthTokens(access, refresh)
     }
 
     private fun post(path: String, body: JSONObject): JSONObject {

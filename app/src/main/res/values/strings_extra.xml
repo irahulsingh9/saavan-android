@@ -5,5 +5,10 @@
     <string name="otp_sent">OTP sent. Read the code from the server console.</string>
     <string name="verifying">Verifying...</string>
     <string name="logged_in">Logged in.\nToken: %1$s</string>
+    <string name="logged_in_secure">Logged in. Session saved securely.</string>
+    <string name="session_active">Session active. Enter phone to login again, or logout.</string>
+    <string name="logout">Logout</string>
+    <string name="logging_out">Logging out...</string>
+    <string name="logged_out">Logged out.</string>
     <string name="error_prefix">Error: %1$s</string>
 </resources>

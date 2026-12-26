@@ -15,7 +15,9 @@ class MainActivity : Activity() {
     private lateinit var requestOtpButton: Button
     private lateinit var otpInput: EditText
     private lateinit var verifyOtpButton: Button
+    private lateinit var logoutButton: Button
     private lateinit var statusText: TextView
+    private lateinit var tokenStore: SecureTokenStore
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -23,14 +25,22 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
+        tokenStore = SecureTokenStore(this)
         phoneInput = findViewById(R.id.phoneInput)
         requestOtpButton = findViewById(R.id.requestOtpButton)
         otpInput = findViewById(R.id.otpInput)
         verifyOtpButton = findViewById(R.id.verifyOtpButton)
+        logoutButton = findViewById(R.id.logoutButton)
         statusText = findViewById(R.id.statusText)
 
         requestOtpButton.setOnClickListener { requestOtp() }
         verifyOtpButton.setOnClickListener { verifyOtp() }
+        logoutButton.setOnClickListener { logout() }
+
+        if (tokenStore.refreshToken() != null) {
+            logoutButton.isEnabled = true
+            showStatus(getString(R.string.session_active))
+        }
     }
 
     private fun requestOtp() {
@@ -67,9 +77,11 @@ class MainActivity : Activity() {
         setBusy(true, getString(R.string.verifying))
         Thread {
             try {
-                val token = AuthApi.verifyOtp(phone, otp)
+                val tokens = AuthApi.verifyOtp(phone, otp)
+                tokenStore.save(tokens.accessToken, tokens.refreshToken)
                 runOnUi {
-                    setBusy(false, getString(R.string.logged_in, token))
+                    setBusy(false, getString(R.string.logged_in_secure))
+                    logoutButton.isEnabled = true
                     otpInput.text.clear()
                     hideKeyboard()
                 }
@@ -79,10 +91,29 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun logout() {
+        val refreshToken = tokenStore.refreshToken()
+        setBusy(true, getString(R.string.logging_out))
+        Thread {
+            try {
+                if (refreshToken != null) AuthApi.logout(refreshToken)
+            } catch (_: Exception) {
+                // Local tokens are still cleared even when the server is unreachable.
+            } finally {
+                runOnUi {
+                    tokenStore.clear()
+                    setBusy(false, getString(R.string.logged_out))
+                    logoutButton.isEnabled = false
+                }
+            }
+        }.start()
+    }
+
     private fun setBusy(busy: Boolean, message: String) {
         showStatus(message)
         requestOtpButton.isEnabled = !busy
         verifyOtpButton.isEnabled = !busy
+        if (busy) logoutButton.isEnabled = false
     }
 
     private fun showStatus(message: String) {
