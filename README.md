@@ -30,6 +30,33 @@ The OTP appears in the server console during local development only when the ser
 - Release signing: a local upload key is generated at `keystore/saavan-release.jks` with credentials in `keystore.properties` (both gitignored). **Back up both files offline now.** If you lose them, you cannot publish updates to the same app listing. Never commit the keystore or its passwords. Without `keystore.properties`, `assembleRelease` produces an unsigned APK.
 - Integrity checks and Play Integrity API are not added yet; backend authorization is the real control.
 
+## Download and install (GitHub Releases)
+
+Users download the app from the repository's **Releases** page (no Play Store needed):
+
+1. Open the latest release and download `saavan-<version>.apk`.
+2. On the phone, allow "Install unknown apps" for the browser or file manager.
+3. Open the APK and install it. The APK is signed, so updates from a newer release install over the old app.
+
+To publish a release from this machine:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The GitHub Actions workflow (`.github/workflows/release.yml`) builds the signed release APK, verifies the signature and creates the GitHub Release with the APK attached.
+
+Before the first automated release, add the repository settings (GitHub -> Settings -> Secrets and variables -> Actions):
+
+- Variable `SAAVAN_RELEASE_API_BASE_URL`: your HTTPS API URL (for example `https://music.yourdomain.com`).
+- Secret `SAAVAN_KEYSTORE_BASE64`: base64 text of `keystore/saavan-release.jks`. Create it in Git Bash with `base64 -w0 keystore/saavan-release.jks`.
+- Secret `SAAVAN_KEYSTORE_PASSWORD`: value of `storePassword` in `keystore.properties`.
+- Secret `SAAVAN_KEY_ALIAS`: `saavan`.
+- Secret `SAAVAN_KEY_PASSWORD`: value of `keyPassword` in `keystore.properties`.
+
+Never put these values in a file in this repo.
+
 ## Build and run
 
 1. Start the Spring server in `../saavan-server` on port 8081 (see its `SECURITY.md`).

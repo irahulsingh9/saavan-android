@@ -1,0 +1,97 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Check release settings
+        env:
+          API_URL: ${{ vars.SAAVAN_RELEASE_API_BASE_URL }}
+          KEYSTORE_B64: ${{ secrets.SAAVAN_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.SAAVAN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SAAVAN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SAAVAN_KEY_PASSWORD }}
+        run: |
+          fail=0
+          if [ -z "$API_URL" ]; then echo "::error::Missing repository variable SAAVAN_RELEASE_API_BASE_URL (your HTTPS API URL)"; fail=1; fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_BASE64"; fail=1; fi
+          if [ -z "$KEYSTORE_PASS" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_PASSWORD"; fail=1; fi
+          if [ -z "$KEY_ALIAS" ]; then echo "::error::Missing secret SAAVAN_KEY_ALIAS"; fail=1; fi
+          if [ -z "$KEY_PASS" ]; then echo "::error::Missing secret SAAVAN_KEY_PASSWORD"; fail=1; fi
+          exit $fail
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SAAVAN_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.SAAVAN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SAAVAN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SAAVAN_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > keystore/saavan-release.jks
+          {
+            echo "storeFile=../keystore/saavan-release.jks"
+            echo "storePassword=$KEYSTORE_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > keystore.properties
+          chmod 600 keystore.properties keystore/saavan-release.jks
+
+      - name: Build signed release APK
+        env:
+          SAAVAN_RELEASE_API_BASE_URL: ${{ vars.SAAVAN_RELEASE_API_BASE_URL }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+
+      - name: Remove keystore from runner
+        if: always()
+        run: rm -rf keystore keystore.properties
+
+      - name: Upload workflow APK
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: saavan-debug-test-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          FILE="saavan-${VERSION}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$FILE"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$FILE" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$FILE" --title "Saavan $GITHUB_REF_NAME" --generate-notes
+          fi
