@@ -12,7 +12,12 @@
     <string name="logged_out">Logged out.</string>
     <string name="error_prefix">Error: %1$s</string>
     <string name="server_hint">Server link (https://...)</string>
-    <string name="server_help">Run your server and paste its link here. Free link: run scripts/run/start-free-tunnel.ps1 on the server PC and copy the https://....trycloudflare.com link.</string>
+    <string name="server_help">The default free link loads by itself. To use your own server, paste its link here and tap Send OTP. Free link: run scripts/run/start-free-tunnel.ps1 on your server PC.</string>
+    <string name="server_default_loaded">Free server link loaded from GitHub. Tap Send OTP to login.</string>
+    <string name="about_button">About Saavan</string>
+    <string name="about_title">About Saavan</string>
+    <string name="about_close">Close</string>
+    <string name="about_text">Saavan is a free and open-source music app for your own music server. No ads, no tracking, no third-party login.\n\n- Login with phone OTP. No password.\n- Stream songs from your own server.\n- Works with the shared free server link, or paste your own server link on the login screen anytime.\n- Open source (MIT license). Code on GitHub:\nhttps://github.com/irahulsingh9/saavan-server\nhttps://github.com/irahulsingh9/saavan-android\n\nVersion %1$s</string>
     <string name="error_server_empty">Enter the server link</string>
     <string name="error_server_https">Server link must start with https://</string>
     <string name="server_changed">Server changed. Please login again.</string>

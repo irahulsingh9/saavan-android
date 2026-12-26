@@ -18,6 +18,8 @@ The OTP appears in the server console during local development only when the ser
 
 Saavan is self-hosted. You do not need to buy a domain. On the login screen there is a **Server link** box. Paste your server link there and it is saved on the device.
 
+**Shared default link for all users:** the app reads `app-config.json` from this repo (`serverUrl`) on first run. Put the public server link there (for example a Render `https://....onrender.com` link). All users then see the same link, and it can be changed later without a new APK. Users can still type their own server link. On the login screen, **About Saavan** shows the app description and GitHub links.
+
 Free way to get an HTTPS link from a computer where the server runs:
 
 1. Start the Spring server in `../saavan-server` on port 8081.

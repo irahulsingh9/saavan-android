@@ -1,20 +1,26 @@
 package com.saavan.app
 
 import android.content.Context
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Holds the server address the user enters on the login screen.
  * Saavan is self-hosted: there is no fixed public server and no domain is needed.
- * The user runs the server and enters its link (for example a free Cloudflare quick tunnel URL).
+ * For people who just want to try the app, the default link is read from the
+ * GitHub repo file app-config.json. The user can change the link at any time.
  */
 object ServerConfig {
 
     private const val PREFS_NAME = "saavan_settings"
     private const val KEY_BASE_URL = "api_base_url"
+    private const val CONFIG_URL =
+        "https://raw.githubusercontent.com/irahulsingh9/saavan-android/main/app-config.json"
 
-    /** Base URL used for API calls. Empty until the user saves a server link. */
+    /** Base URL used for API calls. Build-time default until the user saves a link. */
     @Volatile
-    var current: String = if (BuildConfig.DEBUG) BuildConfig.API_BASE_URL.trimEnd('/') else ""
+    var current: String = BuildConfig.API_BASE_URL.trimEnd('/')
         private set
 
     fun load(context: Context) {
@@ -41,6 +47,32 @@ object ServerConfig {
             .apply()
         current = clean
         return changed
+    }
+
+    /** Uses the GitHub default only when the user has not saved a link yet. */
+    fun useDefault(context: Context, url: String) {
+        if (stored(context) == null) current = url.trim().trimEnd('/')
+    }
+
+    /** Blocking call. Reads the default server link from the GitHub repo file app-config.json. */
+    fun defaultFromGitHub(): String? {
+        return try {
+            val conn = (URL(CONFIG_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 5_000
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode != 200) return null
+                val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val url = JSONObject(text).optString("serverUrl").trim().trimEnd('/')
+                if (isValid(url)) url else null
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Release builds talk HTTPS only. Debug builds also allow local HTTP. */

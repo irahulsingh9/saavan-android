@@ -1,6 +1,7 @@
 package com.saavan.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
 
     private lateinit var serverUrlInput: EditText
+    private lateinit var aboutButton: Button
     private lateinit var phoneInput: EditText
     private lateinit var requestOtpButton: Button
     private lateinit var otpInput: EditText
@@ -32,18 +34,21 @@ class MainActivity : Activity() {
         val savedUrl = ServerConfig.stored(this)
         if (savedUrl != null) {
             serverUrlInput.setText(savedUrl)
-        } else if (BuildConfig.DEBUG) {
-            serverUrlInput.setText(ServerConfig.current)
+        } else {
+            if (ServerConfig.current.isNotBlank()) serverUrlInput.setText(ServerConfig.current)
+            if (!BuildConfig.DEBUG) loadDefaultServerLink()
         }
         requestOtpButton = findViewById(R.id.requestOtpButton)
         otpInput = findViewById(R.id.otpInput)
         verifyOtpButton = findViewById(R.id.verifyOtpButton)
         logoutButton = findViewById(R.id.logoutButton)
+        aboutButton = findViewById(R.id.aboutButton)
         statusText = findViewById(R.id.statusText)
 
         requestOtpButton.setOnClickListener { requestOtp() }
         verifyOtpButton.setOnClickListener { verifyOtp() }
         logoutButton.setOnClickListener { logout() }
+        aboutButton.setOnClickListener { showAbout() }
 
         if (session.hasSession()) {
             logoutButton.isEnabled = true
@@ -113,6 +118,28 @@ class MainActivity : Activity() {
                 runOnUi { setBusy(false, getString(R.string.error_prefix, e.message ?: "verify failed")) }
             }
         }.start()
+    }
+
+    /** Loads the shared default server link from the GitHub repo file app-config.json. */
+    private fun loadDefaultServerLink() {
+        Thread {
+            val url = ServerConfig.defaultFromGitHub() ?: return@Thread
+            ServerConfig.useDefault(this, url)
+            runOnUi {
+                if (ServerConfig.stored(this) == null && serverUrlInput.text.isBlank()) {
+                    serverUrlInput.setText(url)
+                    showStatus(getString(R.string.server_default_loaded))
+                }
+            }
+        }.start()
+    }
+
+    private fun showAbout() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.about_title)
+            .setMessage(getString(R.string.about_text, BuildConfig.VERSION_NAME))
+            .setPositiveButton(R.string.about_close, null)
+            .show()
     }
 
     /** Validates and saves the server link typed by the user. Returns true when it is usable. */
