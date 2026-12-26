@@ -35,6 +35,10 @@
         <activity
             android:name=".VirtualAssistantActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".LibraryActivity"
+            android:exported="false" />
     </application>
 
 </manifest>
