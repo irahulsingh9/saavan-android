@@ -16,7 +16,7 @@ object ServerConfig {
     private const val PREFS_NAME = "saavan_settings"
     private const val KEY_BASE_URL = "api_base_url"
     private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/irahulsingh9/saavan-android/main/app-config.json"
+        "https://raw.githubusercontent.com/irahulsingh9/saavan/main/app-config.json"
 
     /** Base URL used for API calls. Build-time default until the user saves a link. */
     @Volatile

@@ -85,3 +85,55 @@ Never put these values in a file in this repo.
 - `app/src/main/java/com/saavan/app/SecureTokenStore.kt` - Keystore-encrypted token storage.
 - `app/src/main/res/layout/activity_login.xml` - login screen layout.
 - `app/src/main/AndroidManifest.xml` - app manifest.
+
+## Description
+
+Saavan is a free, open-source Android music client for the self-hosted Saavan server. It is written in Kotlin. The app connects to your own server link and plays your music. No Play Store needed: install the signed APK from GitHub Releases.
+
+Permanent server link for all users: https://saavan-server.onrender.com
+
+## Features
+
+Live now:
+- Phone + OTP login.
+- Encrypted token storage (AES-256-GCM with Android Keystore).
+- Automatic access-token refresh and 401 retry.
+- Server link box: paste or change your server link; link change clears the old session.
+- Shared default server link fetched from a public config file on first run.
+- About Saavan dialog with description, features and GitHub links.
+- Logout with server-side refresh-token family revocation.
+
+Coming soon:
+- Full music player (play/pause/seek/queue).
+- Library, playlists and search.
+- Offline download.
+- Release on GitHub Releases.
+
+## FAQ
+
+Q: Do I need to buy a domain?
+A: No. Use the free Render link or a Cloudflare quick tunnel.
+
+Q: Where do I download the app?
+A: From the GitHub Releases page of this repository. Allow "Install unknown apps" on your phone.
+
+Q: How do I change the server link?
+A: Open the Server link box on the login screen, enter the new link, and save. The app clears the old login when the link changes.
+
+Q: Is my data sent to any third party?
+A: No. The app talks only to your own server.
+
+Q: Which licenses apply?
+A: Multiple open-source licenses are included under licenses/. Primary license is MIT.
+
+## Developer
+
+Developer: Rahul Singh
+GitHub: https://github.com/irahulsingh9
+
+## Licenses
+
+This repository includes the following open-source licenses under licenses/:
+AGPL-3.0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0, CC0-1.0, EPL-2.0, GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0, MIT, MPL-2.0, Unlicense.
+
+Primary license: MIT (see LICENSE).
