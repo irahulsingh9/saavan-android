@@ -32,6 +32,7 @@ class TracksActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var logoutButton: Button
     private lateinit var profileButton: Button
+    private lateinit var assistantButton: Button
 
     private lateinit var session: SessionManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -71,6 +72,7 @@ class TracksActivity : Activity() {
         statusText = findViewById(R.id.statusText)
         logoutButton = findViewById(R.id.logoutButton)
         profileButton = findViewById(R.id.profileButton)
+        assistantButton = findViewById(R.id.assistantButton)
 
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
         tracksList.adapter = adapter
@@ -82,6 +84,7 @@ class TracksActivity : Activity() {
         stopButton.setOnClickListener { stopPlayback() }
         logoutButton.setOnClickListener { logout() }
         profileButton.setOnClickListener { startActivity(Intent(this, ProfileActivity::class.java)) }
+        assistantButton.setOnClickListener { startActivity(Intent(this, VirtualAssistantActivity::class.java)) }
 
         recordAppOpen()
         loadTracks()
