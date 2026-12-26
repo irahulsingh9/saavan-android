@@ -11,4 +11,9 @@
     <string name="logging_out">Logging out...</string>
     <string name="logged_out">Logged out.</string>
     <string name="error_prefix">Error: %1$s</string>
+    <string name="server_hint">Server link (https://...)</string>
+    <string name="server_help">Run your server and paste its link here. Free link: run scripts/run/start-free-tunnel.ps1 on the server PC and copy the https://....trycloudflare.com link.</string>
+    <string name="error_server_empty">Enter the server link</string>
+    <string name="error_server_https">Server link must start with https://</string>
+    <string name="server_changed">Server changed. Please login again.</string>
 </resources>

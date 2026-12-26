@@ -15,11 +15,13 @@ val localProps = Properties().apply {
     if (localPropsFile.exists()) localPropsFile.inputStream().use { stream -> load(stream) }
 }
 
-// Release URL: set saavan.releaseApiBaseUrl in local.properties (gitignored), or env SAAVAN_RELEASE_API_BASE_URL.
+// Release base URL is only a fallback: the user enters the server link on the login screen
+// and it is saved on the device. Optional build-time default: saavan.releaseApiBaseUrl
+// in local.properties (gitignored), or env SAAVAN_RELEASE_API_BASE_URL.
 val releaseApiBaseUrl = (
     localProps.getProperty("saavan.releaseApiBaseUrl")
         ?: System.getenv("SAAVAN_RELEASE_API_BASE_URL")
-        ?: "https://music.example.com"
+        ?: ""
 ).trimEnd('/')
 
 android {

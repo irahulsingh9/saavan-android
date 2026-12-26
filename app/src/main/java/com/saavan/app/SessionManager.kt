@@ -12,6 +12,10 @@ class SessionManager(context: Context) {
 
     private val store = SecureTokenStore(context)
 
+    init {
+        ServerConfig.load(context)
+    }
+
     fun hasSession(): Boolean = store.refreshToken() != null
 
     fun save(tokens: AuthTokens) {

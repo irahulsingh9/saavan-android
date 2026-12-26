@@ -59,7 +59,9 @@ object AuthApi {
         body: JSONObject?,
         accessToken: String?
     ): JSONObject {
-        val url = URL(BuildConfig.API_BASE_URL.trimEnd('/') + path)
+        val base = ServerConfig.current
+        if (base.isBlank()) throw ApiException("set the server link first")
+        val url = URL(base.trimEnd('/') + path)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000

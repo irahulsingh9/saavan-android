@@ -14,12 +14,20 @@ One screen: phone OTP login with secure session storage and automatic token refr
 
 The OTP appears in the server console during local development only when the server starts with `SAAVAN_SMS_SHOW_OTP=true`.
 
-## Server URL
+## Server URL (no domain needed)
 
-`API_BASE_URL` comes from `app/build.gradle.kts`. Set values per machine in `local.properties` (repo root, gitignored):
+Saavan is self-hosted. You do not need to buy a domain. On the login screen there is a **Server link** box. Paste your server link there and it is saved on the device.
 
-- Debug: default `http://10.0.2.2:8081` (the host PC from the emulator). Override with `saavan.debugApiBaseUrl=...`. Debug builds allow cleartext HTTP only for `10.0.2.2` and `localhost`.
-- Release: set `saavan.releaseApiBaseUrl=https://your-real-domain` in `local.properties` (or env `SAAVAN_RELEASE_API_BASE_URL`). Without it the placeholder `https://music.example.com` is used. Release builds allow HTTPS only.
+Free way to get an HTTPS link from a computer where the server runs:
+
+1. Start the Spring server in `../saavan-server` on port 8081.
+2. On the same computer run `scripts/run/start-free-tunnel.ps1` from `saavan-server` (uses Cloudflare quick tunnel: free, no account, no domain).
+3. Copy the `https://....trycloudflare.com` link it prints into the app's Server link box.
+
+Notes:
+- A quick tunnel link changes each time you restart the script. Paste the new link in the app; the app clears the old login when the server link changes.
+- Release builds allow `https://` links only. Debug builds also allow local `http://`.
+- Build-time default is optional: set `saavan.debugApiBaseUrl` for debug (default `http://10.0.2.2:8081`, the host PC from the emulator) or `saavan.releaseApiBaseUrl` for release in `local.properties` (gitignored). The user can still change the link in the app.
 
 ## Security settings
 
@@ -49,11 +57,12 @@ The GitHub Actions workflow (`.github/workflows/release.yml`) builds the signed 
 
 Before the first automated release, add the repository settings (GitHub -> Settings -> Secrets and variables -> Actions):
 
-- Variable `SAAVAN_RELEASE_API_BASE_URL`: your HTTPS API URL (for example `https://music.yourdomain.com`).
 - Secret `SAAVAN_KEYSTORE_BASE64`: base64 text of `keystore/saavan-release.jks`. Create it in Git Bash with `base64 -w0 keystore/saavan-release.jks`.
 - Secret `SAAVAN_KEYSTORE_PASSWORD`: value of `storePassword` in `keystore.properties`.
 - Secret `SAAVAN_KEY_ALIAS`: `saavan`.
 - Secret `SAAVAN_KEY_PASSWORD`: value of `keyPassword` in `keystore.properties`.
+
+No API URL variable is needed: the user enters the server link in the app.
 
 Never put these values in a file in this repo.
 
@@ -68,6 +77,7 @@ Never put these values in a file in this repo.
 ## Layout
 
 - `app/src/main/java/com/saavan/app/MainActivity.kt` - login and logout screen logic.
+- `app/src/main/java/com/saavan/app/ServerConfig.kt` - saves and validates the server link entered by the user.
 - `app/src/main/java/com/saavan/app/AuthApi.kt` - calls to server endpoints (OTP, refresh, logout, authenticated GET/POST).
 - `app/src/main/java/com/saavan/app/SessionManager.kt` - session owner with automatic access-token refresh and 401 retry.
 - `app/src/main/java/com/saavan/app/SecureTokenStore.kt` - Keystore-encrypted token storage.

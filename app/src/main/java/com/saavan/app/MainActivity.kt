@@ -11,6 +11,7 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
 
+    private lateinit var serverUrlInput: EditText
     private lateinit var phoneInput: EditText
     private lateinit var requestOtpButton: Button
     private lateinit var otpInput: EditText
@@ -26,7 +27,14 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_login)
 
         session = SessionManager(this)
+        serverUrlInput = findViewById(R.id.serverUrlInput)
         phoneInput = findViewById(R.id.phoneInput)
+        val savedUrl = ServerConfig.stored(this)
+        if (savedUrl != null) {
+            serverUrlInput.setText(savedUrl)
+        } else if (BuildConfig.DEBUG) {
+            serverUrlInput.setText(ServerConfig.current)
+        }
         requestOtpButton = findViewById(R.id.requestOtpButton)
         otpInput = findViewById(R.id.otpInput)
         verifyOtpButton = findViewById(R.id.verifyOtpButton)
@@ -58,6 +66,7 @@ class MainActivity : Activity() {
     }
 
     private fun requestOtp() {
+        if (!applyServerUrl()) return
         val phone = phoneInput.text.toString().trim()
         if (!PHONE_PATTERN.matches(phone)) {
             showStatus(getString(R.string.error_phone))
@@ -78,6 +87,7 @@ class MainActivity : Activity() {
     }
 
     private fun verifyOtp() {
+        if (!applyServerUrl()) return
         val phone = phoneInput.text.toString().trim()
         val otp = otpInput.text.toString().trim()
         if (!PHONE_PATTERN.matches(phone)) {
@@ -103,6 +113,29 @@ class MainActivity : Activity() {
                 runOnUi { setBusy(false, getString(R.string.error_prefix, e.message ?: "verify failed")) }
             }
         }.start()
+    }
+
+    /** Validates and saves the server link typed by the user. Returns true when it is usable. */
+    private fun applyServerUrl(): Boolean {
+        val raw = serverUrlInput.text.toString().trim()
+        if (raw.isEmpty()) {
+            showStatus(getString(R.string.error_server_empty))
+            serverUrlInput.requestFocus()
+            return false
+        }
+        if (!ServerConfig.isValid(raw)) {
+            showStatus(getString(R.string.error_server_https))
+            serverUrlInput.requestFocus()
+            return false
+        }
+        val changed = ServerConfig.save(this, raw)
+        if (changed) {
+            // Tokens belong to the old server.
+            session.clearLocal()
+            logoutButton.isEnabled = false
+            otpInput.text.clear()
+        }
+        return true
     }
 
     private fun logout() {

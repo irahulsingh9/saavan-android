@@ -32,14 +32,12 @@ jobs:
 
       - name: Check release settings
         env:
-          API_URL: ${{ vars.SAAVAN_RELEASE_API_BASE_URL }}
           KEYSTORE_B64: ${{ secrets.SAAVAN_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.SAAVAN_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.SAAVAN_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.SAAVAN_KEY_PASSWORD }}
         run: |
           fail=0
-          if [ -z "$API_URL" ]; then echo "::error::Missing repository variable SAAVAN_RELEASE_API_BASE_URL (your HTTPS API URL)"; fail=1; fi
           if [ -z "$KEYSTORE_B64" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_BASE64"; fail=1; fi
           if [ -z "$KEYSTORE_PASS" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_PASSWORD"; fail=1; fi
           if [ -z "$KEY_ALIAS" ]; then echo "::error::Missing secret SAAVAN_KEY_ALIAS"; fail=1; fi
@@ -64,8 +62,6 @@ jobs:
           chmod 600 keystore.properties keystore/saavan-release.jks
 
       - name: Build signed release APK
-        env:
-          SAAVAN_RELEASE_API_BASE_URL: ${{ vars.SAAVAN_RELEASE_API_BASE_URL }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
