@@ -1,0 +1,9 @@
+<resources>
+    <string name="error_phone">Enter phone like +919000000001</string>
+    <string name="error_otp">Enter the 6-digit OTP</string>
+    <string name="requesting_otp">Requesting OTP...</string>
+    <string name="otp_sent">OTP sent. Read the code from the server console.</string>
+    <string name="verifying">Verifying...</string>
+    <string name="logged_in">Logged in.\nToken: %1$s</string>
+    <string name="error_prefix">Error: %1$s</string>
+</resources>

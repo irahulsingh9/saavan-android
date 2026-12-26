@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Saavan</string>
+    <string name="login_title">Saavan</string>
+    <string name="login_subtitle">Login with your phone number</string>
+    <string name="phone_hint">Phone (+919000000001)</string>
+    <string name="request_otp">Send OTP</string>
+    <string name="otp_hint">6-digit OTP</string>
+    <string name="verify_otp">Verify OTP</string>
+</resources>
