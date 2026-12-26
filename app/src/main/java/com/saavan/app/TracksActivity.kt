@@ -1,6 +1,7 @@
 package com.saavan.app
 
 import android.app.Activity
+import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
@@ -30,6 +31,7 @@ class TracksActivity : Activity() {
     private lateinit var stopButton: Button
     private lateinit var statusText: TextView
     private lateinit var logoutButton: Button
+    private lateinit var profileButton: Button
 
     private lateinit var session: SessionManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -68,6 +70,7 @@ class TracksActivity : Activity() {
         stopButton = findViewById(R.id.stopButton)
         statusText = findViewById(R.id.statusText)
         logoutButton = findViewById(R.id.logoutButton)
+        profileButton = findViewById(R.id.profileButton)
 
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
         tracksList.adapter = adapter
@@ -78,6 +81,7 @@ class TracksActivity : Activity() {
         playPauseButton.setOnClickListener { togglePlayPause() }
         stopButton.setOnClickListener { stopPlayback() }
         logoutButton.setOnClickListener { logout() }
+        profileButton.setOnClickListener { startActivity(Intent(this, ProfileActivity::class.java)) }
 
         recordAppOpen()
         loadTracks()
