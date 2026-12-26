@@ -4,7 +4,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-class ApiException(message: String) : Exception(message)
+class ApiException(message: String, val code: Int = 0) : Exception(message)
 
 data class AuthTokens(val accessToken: String, val refreshToken: String)
 
@@ -35,6 +35,17 @@ object AuthApi {
         post("/auth/logout", JSONObject().put("refreshToken", refreshToken))
     }
 
+    /** Authenticated GET. Throws ApiException with code 401 when the access token is expired. */
+    fun get(path: String, accessToken: String): JSONObject =
+        request("GET", path, null, accessToken)
+
+    /** Authenticated POST. Throws ApiException with code 401 when the access token is expired. */
+    fun post(path: String, body: JSONObject, accessToken: String): JSONObject =
+        request("POST", path, body, accessToken)
+
+    private fun post(path: String, body: JSONObject): JSONObject =
+        request("POST", path, body, null)
+
     private fun parseTokens(json: JSONObject): AuthTokens {
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
@@ -42,24 +53,36 @@ object AuthApi {
         return AuthTokens(access, refresh)
     }
 
-    private fun post(path: String, body: JSONObject): JSONObject {
+    private fun request(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        accessToken: String?
+    ): JSONObject {
         val url = URL(BuildConfig.API_BASE_URL.trimEnd('/') + path)
         val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
+            requestMethod = method
             connectTimeout = 10_000
             readTimeout = 10_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
+            if (accessToken != null) {
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
         }
         try {
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val json = if (text.isBlank()) JSONObject() else JSONObject(text)
             if (code !in 200..299) {
-                throw ApiException(json.optString("error", "Server error ($code)"))
+                throw ApiException(json.optString("error", "Server error ($code)"), code)
             }
             return json
         } finally {

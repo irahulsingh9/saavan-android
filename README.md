@@ -4,21 +4,22 @@ Android client skeleton for Saavan. Written in Kotlin.
 
 ## Current scope
 
-One screen: phone OTP login with secure session storage.
+One screen: phone OTP login with secure session storage and automatic token refresh.
 
 - Enter a phone number and tap **Send OTP**. Calls `POST /auth/otp/request`.
 - Enter the 6-digit OTP and tap **Verify OTP**. Calls `POST /auth/otp/verify` and gets an access token (15 minutes) and a refresh token.
 - Tokens are saved encrypted with AES-256-GCM using a key in the Android Keystore (`SecureTokenStore.kt`). Tokens are never logged.
 - **Logout** calls `POST /auth/logout`, which revokes the refresh token family on the server, then clears local tokens.
+- `SessionManager.kt` keeps the 15-minute access token fresh: it refreshes the token 60 seconds before expiry and retries one time on a 401. Use `session.get(path)` / `session.post(path, body)` for all authenticated API calls (for example `session.post("/music/plays", body)`).
 
 The OTP appears in the server console during local development only when the server starts with `SAAVAN_SMS_SHOW_OTP=true`.
 
 ## Server URL
 
-`API_BASE_URL` is set in `app/build.gradle.kts`:
+`API_BASE_URL` comes from `app/build.gradle.kts`. Set values per machine in `local.properties` (repo root, gitignored):
 
-- Debug: `http://10.0.2.2:8081` (the host PC from the emulator). Debug builds allow cleartext HTTP only for `10.0.2.2` and `localhost`.
-- Release: `https://music.example.com` placeholder. Change it to your real HTTPS domain. Release builds allow HTTPS only.
+- Debug: default `http://10.0.2.2:8081` (the host PC from the emulator). Override with `saavan.debugApiBaseUrl=...`. Debug builds allow cleartext HTTP only for `10.0.2.2` and `localhost`.
+- Release: set `saavan.releaseApiBaseUrl=https://your-real-domain` in `local.properties` (or env `SAAVAN_RELEASE_API_BASE_URL`). Without it the placeholder `https://music.example.com` is used. Release builds allow HTTPS only.
 
 ## Security settings
 
@@ -26,7 +27,7 @@ The OTP appears in the server console during local development only when the ser
 - `android:allowBackup="false"` and `android:fullBackupContent="false"` so tokens are not backed up.
 - Only `MainActivity` is exported; it is the launcher activity. No WebView is used.
 - Release build: R8 minify and resource shrinking on (`proguard-rules.pro`), debug configs removed.
-- Release signing: create `keystore.properties` in the repo root (gitignored) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Without it, `assembleRelease` produces an unsigned APK. Never commit the keystore or its passwords.
+- Release signing: a local upload key is generated at `keystore/saavan-release.jks` with credentials in `keystore.properties` (both gitignored). **Back up both files offline now.** If you lose them, you cannot publish updates to the same app listing. Never commit the keystore or its passwords. Without `keystore.properties`, `assembleRelease` produces an unsigned APK.
 - Integrity checks and Play Integrity API are not added yet; backend authorization is the real control.
 
 ## Build and run
@@ -40,7 +41,8 @@ The OTP appears in the server console during local development only when the ser
 ## Layout
 
 - `app/src/main/java/com/saavan/app/MainActivity.kt` - login and logout screen logic.
-- `app/src/main/java/com/saavan/app/AuthApi.kt` - calls to server OTP, refresh and logout endpoints.
+- `app/src/main/java/com/saavan/app/AuthApi.kt` - calls to server endpoints (OTP, refresh, logout, authenticated GET/POST).
+- `app/src/main/java/com/saavan/app/SessionManager.kt` - session owner with automatic access-token refresh and 401 retry.
 - `app/src/main/java/com/saavan/app/SecureTokenStore.kt` - Keystore-encrypted token storage.
 - `app/src/main/res/layout/activity_login.xml` - login screen layout.
 - `app/src/main/AndroidManifest.xml` - app manifest.

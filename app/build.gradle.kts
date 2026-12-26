@@ -10,6 +10,18 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { stream -> load(stream) }
 }
 
+val localPropsFile = rootProject.file("local.properties")
+val localProps = Properties().apply {
+    if (localPropsFile.exists()) localPropsFile.inputStream().use { stream -> load(stream) }
+}
+
+// Release URL: set saavan.releaseApiBaseUrl in local.properties (gitignored), or env SAAVAN_RELEASE_API_BASE_URL.
+val releaseApiBaseUrl = (
+    localProps.getProperty("saavan.releaseApiBaseUrl")
+        ?: System.getenv("SAAVAN_RELEASE_API_BASE_URL")
+        ?: "https://music.example.com"
+).trimEnd('/')
+
 android {
     namespace = "com.saavan.app"
     compileSdk = 35
@@ -23,7 +35,9 @@ android {
 
         // Debug default: 10.0.2.2 is the host machine from the Android emulator.
         // Debug builds allow local HTTP only for this host (see src/debug network config).
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8081\"")
+        val debugApiBaseUrl = localProps.getProperty("saavan.debugApiBaseUrl")?.trimEnd('/')
+            ?: "http://10.0.2.2:8081"
+        buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
     }
 
     signingConfigs {
@@ -42,8 +56,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Release builds only talk HTTPS. Set this to your real domain.
-            buildConfigField("String", "API_BASE_URL", "\"https://music.example.com\"")
+            // Release builds only talk HTTPS.
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             if (keystorePropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
