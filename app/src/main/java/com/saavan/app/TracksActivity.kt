@@ -79,7 +79,18 @@ class TracksActivity : Activity() {
         stopButton.setOnClickListener { stopPlayback() }
         logoutButton.setOnClickListener { logout() }
 
+        recordAppOpen()
         loadTracks()
+    }
+
+    private fun recordAppOpen() {
+        Thread {
+            try {
+                session.post("/api/app/events", JSONObject().put("type", "app_open").put("method", "android_app"))
+            } catch (_: Exception) {
+                // Analytics should never block the app.
+            }
+        }.start()
     }
 
     private fun loadTracks() {
