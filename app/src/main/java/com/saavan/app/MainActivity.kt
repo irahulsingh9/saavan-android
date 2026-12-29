@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private lateinit var logoutButton: Button
     private lateinit var statusText: TextView
     private lateinit var session: SessionManager
+    private var lastOtpRequestId: Long? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
+        AuthApi.initDeviceId(this)
         session = SessionManager(this)
         serverUrlInput = findViewById(R.id.serverUrlInput)
         phoneInput = findViewById(R.id.phoneInput)
@@ -69,7 +71,8 @@ class MainActivity : Activity() {
         setBusy(true, getString(R.string.requesting_otp))
         Thread {
             try {
-                AuthApi.requestOtp(phone)
+                val result = AuthApi.requestOtp(phone)
+                lastOtpRequestId = result.requestId.takeIf { it > 0 }
                 runOnUi {
                     setBusy(false, getString(R.string.otp_sent))
                     otpInput.requestFocus()
@@ -95,8 +98,9 @@ class MainActivity : Activity() {
         setBusy(true, getString(R.string.verifying))
         Thread {
             try {
-                val tokens = AuthApi.verifyOtp(phone, otp)
+                val tokens = AuthApi.verifyOtp(phone, otp, lastOtpRequestId)
                 session.save(tokens)
+                lastOtpRequestId = null
                 runOnUi {
                     setBusy(false, getString(R.string.logged_in_secure))
                     otpInput.text.clear()
