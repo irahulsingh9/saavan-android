@@ -88,12 +88,12 @@ object AuthApi {
         if (base.isBlank()) throw ApiException("set the server link first")
         val url = URL(base.trimEnd('/') + path)
         var lastError: Exception? = null
-        val maxAttempts = if (method == "GET") 3 else 1 // avoid duplicating non-idempotent writes
+        val maxAttempts = if (method == "GET") 4 else 1 // avoid duplicating non-idempotent writes
         for (attempt in 1..maxAttempts) {
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 10_000
-                readTimeout = 15_000
+                connectTimeout = 12_000
+                readTimeout = 20_000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("X-Device-Id", deviceId)
                 if (accessToken != null) {
@@ -114,10 +114,10 @@ object AuthApi {
                 if (code in 200..299) return text
                 val err = if (text.isBlank()) "" else try { org.json.JSONObject(text).optString("error") } catch (_: Exception) { "" }
                 val apiErr = ApiException(err.ifBlank { "Server error ($code)" }, code)
-                // Retry transient server errors for idempotent GETs only.
+                // Retry transient cold-start/rate-limit errors for idempotent GETs only.
                 if (attempt < maxAttempts && (code == 429 || code >= 500)) {
                     lastError = apiErr
-                    Thread.sleep((300L * attempt))
+                    backoff(attempt)
                     continue
                 }
                 throw apiErr
@@ -126,7 +126,7 @@ object AuthApi {
             } catch (e: Exception) {
                 lastError = e
                 if (attempt < maxAttempts) {
-                    try { Thread.sleep((300L * attempt)) } catch (_: InterruptedException) {}
+                    backoff(attempt)
                     continue
                 }
                 throw e
@@ -135,6 +135,16 @@ object AuthApi {
             }
         }
         throw (lastError ?: ApiException("request failed"))
+    }
+
+    /** Bounded exponential backoff (400ms, 800ms, 1200ms) with small jitter. */
+    private fun backoff(attempt: Int) {
+        val waitMs = 400L * attempt + ((System.nanoTime() and Long.MAX_VALUE) % 150L)
+        try {
+            Thread.sleep(waitMs)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     private fun request(

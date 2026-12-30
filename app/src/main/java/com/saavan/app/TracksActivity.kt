@@ -1,12 +1,14 @@
 package com.saavan.app
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ListView
@@ -41,9 +43,45 @@ class TracksActivity : Activity() {
 
     private val tracks = mutableListOf<Track>()
     private var adapter: ArrayAdapter<String>? = null
-    private var mediaPlayer: MediaPlayer? = null
     private var currentTrack: Track? = null
     private var isPlaying = false
+    private var receiverRegistered = false
+
+    private val stateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val state = intent?.getStringExtra(PlaybackService.EXTRA_STATE) ?: return
+            when (state) {
+                "playing" -> {
+                    isPlaying = true
+                    playPauseButton.text = getString(R.string.pause)
+                    showStatus("Playing")
+                    recordPlayHandler.removeCallbacks(recordPlayRunnable)
+                    recordPlayHandler.postDelayed(recordPlayRunnable, 5000)
+                }
+                "paused" -> {
+                    isPlaying = false
+                    playPauseButton.text = getString(R.string.play)
+                    showStatus("Paused")
+                    recordPlayHandler.removeCallbacks(recordPlayRunnable)
+                }
+                "stopped", "finished" -> {
+                    isPlaying = false
+                    playPauseButton.text = getString(R.string.play)
+                    recordPlayHandler.removeCallbacks(recordPlayRunnable)
+                    if (state == "stopped") {
+                        currentTrack = null
+                        nowPlayingText.text = ""
+                        showStatus(getString(R.string.stopped))
+                    } else {
+                        showStatus("Finished")
+                    }
+                }
+                "buffering" -> showStatus("Buffering...")
+                "loading" -> showStatus("Loading...")
+                else -> showStatus(state)
+            }
+        }
+    }
 
     private val recordPlayHandler = Handler(Looper.getMainLooper())
     private val recordPlayRunnable = Runnable {
@@ -51,7 +89,7 @@ class TracksActivity : Activity() {
         if (!isPlaying) return@Runnable
         Thread {
             try {
-                session.post("/music/plays", org.json.JSONObject().put("trackId", t.id).put("secondsPlayed", 5))
+                session.post("/music/plays", JSONObject().put("trackId", t.id).put("secondsPlayed", 5))
             } catch (_: Exception) {
             }
         }.start()
@@ -92,8 +130,20 @@ class TracksActivity : Activity() {
         libraryButton.setOnClickListener { startActivity(Intent(this, LibraryActivity::class.java)) }
         settingsButton.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
 
+        registerStateReceiver()
         recordAppOpen()
         loadTracks()
+    }
+
+    private fun registerStateReceiver() {
+        val filter = IntentFilter(PlaybackService.ACTION_STATE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(stateReceiver, filter)
+        }
+        receiverRegistered = true
     }
 
     private fun recordAppOpen() {
@@ -149,63 +199,40 @@ class TracksActivity : Activity() {
             showStatus("No stream URL")
             return
         }
-        try {
-            val mp = MediaPlayer()
-            mp.setDataSource(url)
-            mp.setOnPreparedListener {
-                isPlaying = true
-                mp.start()
-                playPauseButton.text = getString(R.string.pause)
-                showStatus("Playing")
-                recordPlayHandler.postDelayed(recordPlayRunnable, 5000)
-            }
-            mp.setOnErrorListener { _, _, _ ->
-                showStatus("Playback error")
-                isPlaying = false
-                true
-            }
-            mp.setOnCompletionListener {
-                isPlaying = false
-                playPauseButton.text = getString(R.string.play)
-                showStatus("Finished")
-            }
-            mp.prepareAsync()
-            mediaPlayer = mp
-        } catch (e: Exception) {
-            showStatus("Error: ${e.message}")
-        }
+        PlaybackService.start(this, url, "${track.title} - ${track.artist}")
     }
 
     private fun togglePlayPause() {
-        val mp = mediaPlayer ?: return
+        val track = currentTrack
+        if (track == null) {
+            showStatus(getString(R.string.no_tracks))
+            return
+        }
         if (isPlaying) {
-            mp.pause()
+            PlaybackService.sendAction(this, PlaybackService.ACTION_PAUSE)
             isPlaying = false
             playPauseButton.text = getString(R.string.play)
             showStatus("Paused")
             recordPlayHandler.removeCallbacks(recordPlayRunnable)
         } else {
-            mp.start()
+            PlaybackService.sendAction(this, PlaybackService.ACTION_RESUME)
             isPlaying = true
             playPauseButton.text = getString(R.string.pause)
             showStatus("Playing")
+            recordPlayHandler.removeCallbacks(recordPlayRunnable)
             recordPlayHandler.postDelayed(recordPlayRunnable, 5000)
         }
     }
 
     private fun stopPlayback(release: Boolean = true) {
+        PlaybackService.sendAction(this, PlaybackService.ACTION_STOP)
         recordPlayHandler.removeCallbacks(recordPlayRunnable)
-        mediaPlayer?.let {
-            try { if (it.isPlaying) it.stop() } catch (_: Exception) {}
-            if (release) {
-                it.release()
-                mediaPlayer = null
-                isPlaying = false
-                currentTrack = null
-                playPauseButton.text = getString(R.string.play)
-                nowPlayingText.text = ""
-                showStatus(getString(R.string.stopped))
-            }
+        isPlaying = false
+        if (release) {
+            currentTrack = null
+            playPauseButton.text = getString(R.string.play)
+            nowPlayingText.text = ""
+            showStatus(getString(R.string.stopped))
         }
     }
 
@@ -227,9 +254,13 @@ class TracksActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (receiverRegistered) {
+            unregisterReceiver(stateReceiver)
+            receiverRegistered = false
+        }
+        if (isFinishing) {
+            PlaybackService.sendAction(this, PlaybackService.ACTION_STOP)
+        }
         super.onDestroy()
-        stopPlayback()
-        mediaPlayer?.release()
-        mediaPlayer = null
     }
 }

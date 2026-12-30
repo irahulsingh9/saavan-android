@@ -1,5 +1,6 @@
 # R8 release rules for Saavan.
-# The app uses only Android framework classes and org.json, so no keep rules are needed.
+# App code uses Android framework classes and org.json; Media3 AARs contribute
+# their own consumer ProGuard rules automatically (verified by assembleRelease).
 
 # Keep line numbers hidden for security and size.
 -renamesourcefileattribute SourceFile

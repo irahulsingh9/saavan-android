@@ -32,8 +32,8 @@ android {
         applicationId = "com.saavan.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
 
         // Debug default: 10.0.2.2 is the host machine from the Android emulator.
         // Debug builds allow local HTTP only for this host (see src/debug network config).
@@ -81,4 +81,9 @@ android {
 }
 
 dependencies {
+    // Media3 ExoPlayer + HTTP cache: Range-aware, edge-cache friendly, survives cold starts/slow links.
+    val media3Version = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
+    implementation("androidx.media3:media3-database:$media3Version")
 }

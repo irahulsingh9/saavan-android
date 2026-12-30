@@ -18,6 +18,15 @@ class SecureTokenStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    init {
+        // Remove tokens encrypted with a superseded key (v1 / unversioned) so rotation
+        // never leaves stale ciphertext behind; the user simply signs in again.
+        val stale = listOf(KEY_ACCESS, KEY_REFRESH).any { key ->
+            prefs.getString(key, null)?.let { !it.startsWith("$KEY_VERSION:") } ?: false
+        }
+        if (stale) clear()
+    }
+
     fun save(accessToken: String, refreshToken: String) {
         prefs.edit()
             .putString(KEY_ACCESS, encrypt(accessToken))
@@ -55,6 +64,7 @@ class SecureTokenStore(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
                 .build()
         )
         return generator.generateKey()
@@ -65,14 +75,14 @@ class SecureTokenStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val encrypted = Base64.encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
-        return "$iv:$encrypted"
+        return "$KEY_VERSION:$iv:$encrypted"
     }
 
     private fun decrypt(stored: String): String {
         val parts = stored.split(":")
-        if (parts.size != 2) throw IllegalArgumentException("bad stored token")
-        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-        val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
+        if (parts.size != 3 || parts[0] != KEY_VERSION) throw IllegalArgumentException("bad stored token")
+        val iv = Base64.decode(parts[1], Base64.NO_WRAP)
+        val encrypted = Base64.decode(parts[2], Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         return String(cipher.doFinal(encrypted), Charsets.UTF_8)
@@ -83,7 +93,9 @@ class SecureTokenStore(context: Context) {
         private const val KEY_ACCESS = "access"
         private const val KEY_REFRESH = "refresh"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "saavan_token_key"
+        // To rotate keys, bump both KEY_VERSION and KEY_ALIAS; old tokens are discarded on next launch.
+        private const val KEY_VERSION = "v2"
+        private const val KEY_ALIAS = "saavan_token_key_v2"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
