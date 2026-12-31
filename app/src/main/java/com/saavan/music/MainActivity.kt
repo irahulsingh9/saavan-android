@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.saavan.music.LocaleHelper
 import com.saavan.music.data.SessionStore
 import com.saavan.music.player.PlayerManager
 import com.saavan.music.ui.AppNav
@@ -14,6 +15,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SessionStore.init(this)
+        LocaleHelper.applyLocale(this, SessionStore.language)
         PlayerManager.init(this)
         setContent {
             SaavanTheme {

@@ -5,4 +5,74 @@
     <!-- Replace with your Facebook App ID from Facebook Developer Console -->
     <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID</string>
     <string name="fb_login_protocol_scheme">fbYOUR_FACEBOOK_APP_ID</string>
+
+    <!-- Splash -->
+    <string name="splash_quality">24-BIT  ·  96KHZ</string>
+    <string name="splash_title">saavan</string>
+    <string name="splash_tag">HI-RES</string>
+    <string name="splash_subtitle">Crisp acoustic clarity for your morning.</string>
+    <string name="splash_spatial">SPATIAL AUDIO READY</string>
+    <string name="splash_start">Start Listening  →</string>
+    <string name="splash_signin">Sign in or switch account</string>
+
+    <!-- Login -->
+    <string name="login_quality">24-BIT LOSSLESS  ·  HI-RES</string>
+    <string name="login_title">Sign in to Saavan</string>
+    <string name="login_subtitle">Sync your lossless library, playlists, and podcasts</string>
+    <string name="login_tab_phone">Phone</string>
+    <string name="login_tab_email">Email</string>
+    <string name="login_phone_hint">Phone number</string>
+    <string name="login_email_hint">Email address</string>
+    <string name="login_otp_hint">Enter OTP code</string>
+    <string name="login_agree">I agree to Saavan\'s Privacy Policy and Terms of Service.</string>
+    <string name="login_send_code">Send code</string>
+    <string name="login_verify">Verify &amp; Sign in</string>
+    <string name="login_waiting">Please wait…</string>
+    <string name="login_or">  OR CONTINUE WITH  </string>
+    <string name="login_google">Google</string>
+    <string name="login_facebook">Facebook</string>
+    <string name="login_new_user">New to Saavan?  </string>
+    <string name="login_create_account">Create account</string>
+    <string name="login_terms">By continuing, you agree to Saavan\'s Terms of Service and Privacy Policy.</string>
+    <string name="login_otp_sent">OTP sent (request #%1$d). Enter the code from SMS.</string>
+    <string name="login_otp_shown">OTP: %1$s (request #%2$d)</string>
+
+    <!-- Signup -->
+    <string name="signup_quality">FREE  ·  AD-FREE MUSIC</string>
+    <string name="signup_title">Create account</string>
+    <string name="signup_subtitle">Join Saavan for lossless audio, lyrics, and podcasts</string>
+    <string name="signup_name_hint">Full name</string>
+    <string name="signup_email_hint">Email address</string>
+    <string name="signup_phone_hint">Phone number</string>
+    <string name="signup_password_hint">Password</string>
+    <string name="signup_agree">I agree to Saavan\'s Privacy Policy and Terms of Service.</string>
+    <string name="signup_create">Create account</string>
+    <string name="signup_waiting">Please wait…</string>
+    <string name="signup_or">  OR SIGN UP WITH  </string>
+    <string name="signup_have_account">Already have an account?  </string>
+    <string name="signup_signin">Sign in</string>
+    <string name="signup_terms">By creating an account, you agree to Saavan\'s Terms of Service and Privacy Policy.</string>
+    <string name="signup_err_name">Error: enter your name and a valid phone number.</string>
+    <string name="signup_otp_shown">OTP: %1$s. Use it to verify your phone.</string>
+    <string name="signup_otp_sent">OTP sent. Verify your phone to continue.</string>
+    <string name="signup_not_configured_google">Google sign-in not configured. Set google_web_client_id.</string>
+    <string name="signup_not_configured_fb">Facebook sign-in not configured. Set facebook_app_id.</string>
+
+    <!-- Login failure messages -->
+    <string name="login_failed_google_missing">Google sign-in failed: missing id token.</string>
+    <string name="login_failed_google">Google sign-in failed: %1$s</string>
+    <string name="login_failed_google_cancel">Google sign-in failed or cancelled.</string>
+    <string name="login_failed_fb">Facebook sign-in failed: %1$s</string>
+
+    <!-- Signup failure messages -->
+    <string name="signup_failed_google_missing">Google sign-up failed: missing id token.</string>
+    <string name="signup_failed_google">Google sign-up failed: %1$s</string>
+    <string name="signup_failed_google_cancel">Google sign-up failed or cancelled.</string>
+    <string name="signup_failed_fb">Facebook sign-up failed: %1$s</string>
+    <string name="signup_failed_google">Google sign-up failed: %1$s</string>
+    <string name="signup_failed_fb">Facebook sign-up failed: %1$s</string>
+    <string name="signup_failed_cancel">Google sign-up failed or cancelled.</string>
+
+    <!-- Language -->
+    <string name="lang_choose">Language</string>
 </resources>

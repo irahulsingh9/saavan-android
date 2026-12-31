@@ -36,6 +36,10 @@ object SessionStore {
         get() = prefs.getBoolean("onboarded", false)
         set(value) = prefs.edit().putBoolean("onboarded", value).apply()
 
+    var language: String
+        get() = prefs.getString("language", "English") ?: "English"
+        set(value) = prefs.edit().putString("language", value).apply()
+
     var recentSearches: List<String>
         get() = prefs.getString("recent_searches", "")!!.split("\n").filter { it.isNotBlank() }
         set(value) {

@@ -1,0 +1,73 @@
+<resources>
+    <string name="app_name">Saavan</string>
+
+    <!-- Splash -->
+    <string name="splash_quality">24-BIT  ·  96KHZ</string>
+    <string name="splash_title">saavan</string>
+    <string name="splash_tag">HI-RES</string>
+    <string name="splash_subtitle">Aapke subah ke liye crisp acoustic clarity.</string>
+    <string name="splash_spatial">SPATIAL AUDIO READY</string>
+    <string name="splash_start">Sunna shuru karein  →</string>
+    <string name="splash_signin">Sign in ya account badlein</string>
+
+    <!-- Login -->
+    <string name="login_quality">24-BIT LOSSLESS  ·  HI-RES</string>
+    <string name="login_title">Saavan mein sign in karein</string>
+    <string name="login_subtitle">Apna lossless library, playlists aur podcasts sync karein</string>
+    <string name="login_tab_phone">Phone</string>
+    <string name="login_tab_email">Email</string>
+    <string name="login_phone_hint">Phone number</string>
+    <string name="login_email_hint">Email address</string>
+    <string name="login_otp_hint">OTP code daalein</string>
+    <string name="login_agree">Main Saavan ki Privacy Policy aur Terms of Service se sahmat hoon.</string>
+    <string name="login_send_code">Code bhejein</string>
+    <string name="login_verify">Verify &amp; Sign in</string>
+    <string name="login_waiting">Kripya pratiksha karein…</string>
+    <string name="login_or">  YA INKE SAATH JARI RAKHEIN  </string>
+    <string name="login_google">Google</string>
+    <string name="login_facebook">Facebook</string>
+    <string name="login_new_user">Saavan naye hain?  </string>
+    <string name="login_create_account">Account banayein</string>
+    <string name="login_terms">Jari rakhkar aap Saavan ke Terms of Service aur Privacy Policy se sahmat hain.</string>
+    <string name="login_otp_sent">OTP bhej diya gaya (request #%1$d). SMS se code daalein.</string>
+    <string name="login_otp_shown">OTP: %1$s (request #%2$d)</string>
+
+    <!-- Signup -->
+    <string name="signup_quality">FREE  ·  AD-FREE MUSIC</string>
+    <string name="signup_title">Account banayein</string>
+    <string name="signup_subtitle">Lossless audio, lyrics aur podcasts ke liye Saavan join karein</string>
+    <string name="signup_name_hint">Pura naam</string>
+    <string name="signup_email_hint">Email address</string>
+    <string name="signup_phone_hint">Phone number</string>
+    <string name="signup_password_hint">Password</string>
+    <string name="signup_agree">Main Saavan ki Privacy Policy aur Terms of Service se sahmat hoon.</string>
+    <string name="signup_create">Account banayein</string>
+    <string name="signup_waiting">Kripya pratiksha karein…</string>
+    <string name="signup_or">  YA INKE SAATH SIGN UP KAREIN  </string>
+    <string name="signup_have_account">Pehle se account hai?  </string>
+    <string name="signup_signin">Sign in</string>
+    <string name="signup_terms">Account banakar aap Saavan ke Terms of Service aur Privacy Policy se sahmat hain.</string>
+    <string name="signup_err_name">Error: apna naam aur valid phone number daalein.</string>
+    <string name="signup_otp_shown">OTP: %1$s. Apne phone ko verify karne ke liye use karein.</string>
+    <string name="signup_otp_sent">OTP bhej diya gaya. Continue karne ke liye phone verify karein.</string>
+    <string name="signup_not_configured_google">Google sign-in configure nahi hai. google_web_client_id set karein.</string>
+    <string name="signup_not_configured_fb">Facebook sign-in configure nahi hai. facebook_app_id set karein.</string>
+    <string name="signup_failed_google">Google sign-up fail hua: %1$s</string>
+    <string name="signup_failed_fb">Facebook sign-up fail hua: %1$s</string>
+    <string name="signup_failed_cancel">Google sign-up fail ya cancel hua.</string>
+
+    <!-- Language -->
+    <string name="lang_choose">Bhasha</string>
+
+    <!-- Login failure messages -->
+    <string name="login_failed_google_missing">Google sign-in fail hua: id token missing hai.</string>
+    <string name="login_failed_google">Google sign-in fail hua: %1$s</string>
+    <string name="login_failed_google_cancel">Google sign-in fail ya cancel hua.</string>
+    <string name="login_failed_fb">Facebook sign-in fail hua: %1$s</string>
+
+    <!-- Signup failure messages -->
+    <string name="signup_failed_google_missing">Google sign-up fail hua: id token missing hai.</string>
+    <string name="signup_failed_google">Google sign-up fail hua: %1$s</string>
+    <string name="signup_failed_google_cancel">Google sign-up fail ya cancel hua.</string>
+    <string name="signup_failed_fb">Facebook sign-up fail hua: %1$s</string>
+</resources>

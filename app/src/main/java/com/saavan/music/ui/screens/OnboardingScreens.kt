@@ -86,6 +86,7 @@ import com.saavan.music.ui.theme.CardSoft
 import com.saavan.music.ui.theme.Green
 import com.saavan.music.ui.theme.Lavender
 import com.saavan.music.ui.theme.TextPrimary
+import androidx.compose.ui.res.stringResource
 import com.saavan.music.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -193,7 +194,7 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(Blue))
                 Spacer(Modifier.width(7.dp))
-                Text("24-BIT  ·  96KHZ", color = TextSecondary, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text(stringResource(R.string.splash_quality), color = TextSecondary, fontSize = 10.sp, letterSpacing = 1.sp)
             }
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -212,25 +213,25 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text("saavan", color = TextPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.splash_title), color = TextPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(6.dp))
-                PillTag("HI-RES", Blue)
+                PillTag(stringResource(R.string.splash_tag), Blue)
             }
             Spacer(Modifier.height(8.dp))
-            Text("Crisp acoustic clarity for your morning.", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(stringResource(R.string.splash_subtitle), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("▮▮▮", color = Blue, fontSize = 10.sp)
                     Spacer(Modifier.width(8.dp))
-                    Text("SPATIAL AUDIO READY", color = TextPrimary, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                    Text(stringResource(R.string.splash_spatial), color = TextPrimary, fontSize = 10.sp, letterSpacing = 1.2.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Start Listening  →", onClick = onStart)
+            PrimaryButton(stringResource(R.string.splash_start), onClick = onStart)
             Spacer(Modifier.height(14.dp))
             Text(
-                "Sign in or switch account",
+                stringResource(R.string.splash_signin),
                 color = TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -254,7 +255,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
         if (account != null) {
             val idToken = account.idToken
             if (idToken.isNullOrBlank()) {
-                googleMessage = "Google sign-in failed: missing id token."
+                googleMessage = context.getString(R.string.login_failed_google_missing)
                 return@rememberGoogleSignInLauncher
             }
             scope.launch {
@@ -266,13 +267,13 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     googleMessage = "Signed in as ${account.email}"
                     onSuccess(false)
                 } catch (e: Exception) {
-                    googleMessage = "Google sign-in failed: ${e.message ?: "server error"}"
+                    googleMessage = context.getString(R.string.login_failed_google, e.message ?: context.getString(R.string.login_waiting))
                 } finally {
                     loading = false
                 }
             }
         } else {
-            googleMessage = "Google sign-in failed or cancelled."
+            googleMessage = context.getString(R.string.login_failed_google_cancel)
         }
     }
     val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
@@ -286,13 +287,13 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     googleMessage = "Facebook sign-in successful."
                     onSuccess(false)
                 } catch (e: Exception) {
-                    googleMessage = "Facebook sign-in failed: ${e.message ?: "server error"}"
+                    googleMessage = context.getString(R.string.login_failed_fb, e.message ?: context.getString(R.string.login_waiting))
                 } finally {
                     loading = false
                 }
             }
         } else {
-            googleMessage = "Facebook sign-in failed: ${error ?: "unknown error"}"
+            googleMessage = context.getString(R.string.login_failed_fb, error ?: "unknown error")
         }
     }
     var tab by remember { mutableStateOf(0) }
@@ -310,7 +311,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                 BackButton(onBack)
                 Spacer(Modifier.weight(1f))
                 var langExpanded by remember { mutableStateOf(false) }
-                var selectedLang by remember { mutableStateOf("English") }
+                var selectedLang by remember { mutableStateOf(SessionStore.language) }
                 Box {
                     Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable { langExpanded = true }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Language, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
@@ -319,7 +320,11 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     }
                     androidx.compose.material3.DropdownMenu(expanded = langExpanded, onDismissRequest = { langExpanded = false }) {
                         worldLanguages.forEach { (code, name) ->
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = { selectedLang = name; langExpanded = false })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = {
+                                selectedLang = name
+                                (context as? android.app.Activity)?.let { com.saavan.music.LocaleHelper.applyAndRecreate(it, name) }
+                                langExpanded = false
+                            })
                         }
                     }
                 }
@@ -332,15 +337,15 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("24-BIT LOSSLESS  ·  HI-RES", color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
-                        Text("Sign in to Saavan", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Sync your lossless library, playlists, and podcasts", color = TextSecondary, fontSize = 12.sp)
+                        Text(stringResource(R.string.login_quality), color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
+                        Text(stringResource(R.string.login_title), color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.login_subtitle), color = TextSecondary, fontSize = 12.sp)
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF121622)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(4.dp)) {
-                listOf("Phone", "Email").forEachIndexed { i, label ->
+                listOf(stringResource(R.string.login_tab_phone), stringResource(R.string.login_tab_email)).forEachIndexed { i, label ->
                     Box(
                         Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (tab == i) Blue else Color.Transparent).clickable { tab = i; otpSent = false; message = null }.padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -349,13 +354,13 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             }
             Spacer(Modifier.height(14.dp))
             if (tab == 0) {
-                SaavanField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, "Phone number", leading = Icons.Rounded.Phone, keyboardType = KeyboardType.Phone)
+                SaavanField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, stringResource(R.string.login_phone_hint), leading = Icons.Rounded.Phone, keyboardType = KeyboardType.Phone)
             } else {
-                SaavanField(email, { email = it }, "Email address", leading = Icons.Rounded.Email, keyboardType = KeyboardType.Email)
+                SaavanField(email, { email = it }, stringResource(R.string.login_email_hint), leading = Icons.Rounded.Email, keyboardType = KeyboardType.Email)
             }
             if (otpSent) {
                 Spacer(Modifier.height(12.dp))
-                SaavanField(otp, { otp = it.filter { ch -> ch.isDigit() } }, "Enter OTP code", leading = Icons.Rounded.Lock, keyboardType = KeyboardType.Number)
+                SaavanField(otp, { otp = it.filter { ch -> ch.isDigit() } }, stringResource(R.string.login_otp_hint), leading = Icons.Rounded.Lock, keyboardType = KeyboardType.Number)
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { agree = !agree }) {
@@ -363,7 +368,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     if (agree) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("I agree to Saavan's Privacy Policy and Terms of Service.", color = Color(0xFFB9C5DB), fontSize = 11.sp)
+                Text(stringResource(R.string.login_agree), color = Color(0xFFB9C5DB), fontSize = 11.sp)
             }
             message?.let {
                 Spacer(Modifier.height(8.dp))
@@ -371,7 +376,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             }
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
-                text = if (loading) "Please wait…" else if (otpSent) "Verify & Sign in" else "Send code",
+                text = if (loading) stringResource(R.string.login_waiting) else if (otpSent) stringResource(R.string.login_verify) else stringResource(R.string.login_send_code),
                 enabled = !loading && agree,
             ) {
                 scope.launch {
@@ -384,7 +389,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                             requestId = res.requestId
                             otpSent = true
                             if (res.otp != null) otp = res.otp
-                            message = if (res.otp != null) "OTP: ${res.otp} (request #${res.requestId})" else "OTP sent (request #${res.requestId}). Enter the code from SMS."
+                            message = if (res.otp != null) context.getString(R.string.login_otp_shown, res.otp, res.requestId) else context.getString(R.string.login_otp_sent, res.requestId)
                         } else {
                             val verifiedPhone = if (tab == 0) phone else "+910000000000"
                             val tokens = ApiClient.api.verifyOtp(OtpRequestBody(verifiedPhone, otp, requestId))
@@ -402,22 +407,22 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).height(1.dp).background(CardBorder))
-                Text("  OR CONTINUE WITH  ", color = TextSecondary, fontSize = 10.sp)
+                Text(stringResource(R.string.login_or), color = TextSecondary, fontSize = 10.sp)
                 Box(Modifier.weight(1f).height(1.dp).background(CardBorder))
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SocialButton("Google", icon = {
+                SocialButton(stringResource(R.string.login_google), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
-                    if (!googleConfigured) { googleMessage = "Google sign-in not configured. Set google_web_client_id."; return@SocialButton }
+                    if (!googleConfigured) { googleMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
                     val client = createGoogleSignInClient(context)
                     googleLauncher.launch(client.signInIntent)
                 }
-                SocialButton("Facebook", icon = {
+                SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = facebookConfigured) {
-                    if (!facebookConfigured) { googleMessage = "Facebook sign-in not configured. Set facebook_app_id."; return@SocialButton }
+                    if (!facebookConfigured) { googleMessage = context.getString(R.string.signup_not_configured_fb); return@SocialButton }
                     LoginManager.getInstance().logInWithReadPermissions(
                         context as android.app.Activity,
                         listOf("email", "public_profile")
@@ -430,11 +435,11 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Text("New to Saavan?  ", color = TextSecondary, fontSize = 12.sp)
-                Text("Create account", color = Color(0xFF8FB0FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSignUp))
+                Text(stringResource(R.string.login_new_user), color = TextSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.login_create_account), color = Color(0xFF8FB0FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSignUp))
             }
             Spacer(Modifier.height(40.dp))
-            Text("By continuing, you agree to Saavan's Terms of Service and Privacy Policy.", color = TextSecondary, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
+            Text(stringResource(R.string.login_terms), color = TextSecondary, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
         }
     }
 }
@@ -452,7 +457,7 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
         if (account != null) {
             val idToken = account.idToken
             if (idToken.isNullOrBlank()) {
-                socialMessage = "Google sign-up failed: missing id token."
+                socialMessage = context.getString(R.string.signup_failed_google_missing)
                 return@rememberGoogleSignInLauncher
             }
             scope.launch {
@@ -464,13 +469,13 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     socialMessage = "Signed up as ${account.email}"
                     onSuccess(true)
                 } catch (e: Exception) {
-                    socialMessage = "Google sign-up failed: ${e.message ?: "server error"}"
+                    socialMessage = context.getString(R.string.signup_failed_google, e.message ?: context.getString(R.string.signup_waiting))
                 } finally {
                     loading = false
                 }
             }
         } else {
-            socialMessage = "Google sign-up failed or cancelled."
+            socialMessage = context.getString(R.string.signup_failed_google_cancel)
         }
     }
     val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
@@ -484,13 +489,13 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     socialMessage = "Facebook sign-up successful."
                     onSuccess(true)
                 } catch (e: Exception) {
-                    socialMessage = "Facebook sign-up failed: ${e.message ?: "server error"}"
+                    socialMessage = context.getString(R.string.signup_failed_fb, e.message ?: context.getString(R.string.signup_waiting))
                 } finally {
                     loading = false
                 }
             }
         } else {
-            socialMessage = "Facebook sign-up failed: ${error ?: "unknown error"}"
+            socialMessage = context.getString(R.string.signup_failed_fb, error ?: "unknown error")
         }
     }
     var name by remember { mutableStateOf("") }
@@ -520,21 +525,21 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("FREE  ·  AD-FREE MUSIC", color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
-                        Text("Create account", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Join Saavan for lossless audio, lyrics, and podcasts", color = TextSecondary, fontSize = 12.sp)
+                        Text(stringResource(R.string.signup_quality), color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
+                        Text(stringResource(R.string.signup_title), color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.signup_subtitle), color = TextSecondary, fontSize = 12.sp)
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
-            SaavanField(name, { name = it }, "Full name", leading = Icons.Rounded.Person)
+            SaavanField(name, { name = it }, stringResource(R.string.signup_name_hint), leading = Icons.Rounded.Person)
             Spacer(Modifier.height(10.dp))
-            SaavanField(email, { email = it }, "Email address", leading = Icons.Rounded.Email, keyboardType = KeyboardType.Email)
+            SaavanField(email, { email = it }, stringResource(R.string.signup_email_hint), leading = Icons.Rounded.Email, keyboardType = KeyboardType.Email)
             Spacer(Modifier.height(10.dp))
-            SaavanField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, "Phone number", leading = Icons.Rounded.Phone, keyboardType = KeyboardType.Phone)
+            SaavanField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, stringResource(R.string.signup_phone_hint), leading = Icons.Rounded.Phone, keyboardType = KeyboardType.Phone)
             Spacer(Modifier.height(10.dp))
             SaavanField(
-                password, { password = it }, "Password", leading = Icons.Rounded.Lock, keyboardType = KeyboardType.Password,
+                password, { password = it }, stringResource(R.string.signup_password_hint), leading = Icons.Rounded.Lock, keyboardType = KeyboardType.Password,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailing = {
                     IconButton(onClick = { showPassword = !showPassword }) {
@@ -548,25 +553,25 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     if (agree) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("I agree to Saavan's Privacy Policy and Terms of Service.", color = Color(0xFFB9C5DB), fontSize = 11.sp)
+                Text(stringResource(R.string.login_agree), color = Color(0xFFB9C5DB), fontSize = 11.sp)
             }
             message?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, color = if (it.startsWith("Error")) Color(0xFFFF8A8A) else Green, fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(if (loading) "Please wait…" else "Create account", enabled = !loading && agree) {
+            PrimaryButton(if (loading) stringResource(R.string.signup_waiting) else stringResource(R.string.signup_create), enabled = !loading && agree) {
                 scope.launch {
                     loading = true
                     message = null
                     try {
                         if (name.isBlank() || phone.length < 10) {
-                            message = "Error: enter your name and a valid phone number."
+                            message = context.getString(R.string.signup_err_name)
                         } else {
                             SessionStore.name = name
                             SessionStore.email = email
                             val res = ApiClient.api.requestOtp(OtpRequest(phone))
-                            message = if (res.otp != null) "OTP: ${res.otp}. Use it to verify your phone." else "OTP sent. Verify your phone to continue."
+                            message = if (res.otp != null) context.getString(R.string.signup_otp_shown, res.otp) else context.getString(R.string.signup_otp_sent)
                             onCreated(phone)
                         }
                     } catch (e: Exception) {
@@ -579,22 +584,22 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).height(1.dp).background(CardBorder))
-                Text("  OR SIGN UP WITH  ", color = TextSecondary, fontSize = 10.sp)
+                Text(stringResource(R.string.signup_or), color = TextSecondary, fontSize = 10.sp)
                 Box(Modifier.weight(1f).height(1.dp).background(CardBorder))
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SocialButton("Google", icon = {
+                SocialButton(stringResource(R.string.login_google), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
-                    if (!googleConfigured) { socialMessage = "Google sign-in not configured. Set google_web_client_id."; return@SocialButton }
+                    if (!googleConfigured) { socialMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
                     val client = createGoogleSignInClient(context)
                     googleLauncher.launch(client.signInIntent)
                 }
-                SocialButton("Facebook", icon = {
+                SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = facebookConfigured) {
-                    if (!facebookConfigured) { socialMessage = "Facebook sign-in not configured. Set facebook_app_id."; return@SocialButton }
+                    if (!facebookConfigured) { socialMessage = context.getString(R.string.signup_not_configured_fb); return@SocialButton }
                     LoginManager.getInstance().logInWithReadPermissions(
                         context as android.app.Activity,
                         listOf("email", "public_profile")
@@ -607,11 +612,11 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Text("Already have an account?  ", color = TextSecondary, fontSize = 12.sp)
-                Text("Sign in", color = Color(0xFF8FB0FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSignIn))
+                Text(stringResource(R.string.signup_have_account), color = TextSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.signup_signin), color = Color(0xFF8FB0FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSignIn))
             }
             Spacer(Modifier.height(30.dp))
-            Text("By creating an account, you agree to Saavan's Terms of Service and Privacy Policy.", color = TextSecondary, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
+            Text(stringResource(R.string.signup_terms), color = TextSecondary, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
         }
     }
 }
