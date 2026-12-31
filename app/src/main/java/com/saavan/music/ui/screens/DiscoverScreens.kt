@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -172,7 +172,7 @@ fun HomeScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpenLyrics: 
                         Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B2140)).border(1.dp, Color(0xFF343C66), RoundedCornerShape(50)).clickable(onClick = onOpenLyrics).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
+                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Synced Lyrics", color = TextPrimary, fontSize = 12.sp)
                             }
@@ -490,7 +490,7 @@ fun LibraryScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("+ YouTube", "Scan Local").forEach { label ->
+                            listOf("+ Spotify", "+ YouTube", "+ Apple Music", "Scan Local").forEach { label ->
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C2233)).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable { message = "$label import is planned. Catalog search already covers JioSaavn and YouTube." }.padding(horizontal = 12.dp, vertical = 7.dp)) {
                                     Text(label, color = Color(0xFFC3CBE0), fontSize = 11.sp)
                                 }

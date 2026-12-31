@@ -148,8 +148,17 @@ interface LyricsApi {
     suspend fun get(
         @Query("artist_name") artist: String,
         @Query("track_name") title: String,
+        @Query("album_name") album: String? = null,
         @Query("duration") duration: Int? = null,
     ): LyricsResponse
+
+    @GET("api/search")
+    suspend fun search(
+        @Query("track_name") track: String? = null,
+        @Query("artist_name") artist: String? = null,
+        @Query("album_name") album: String? = null,
+        @Query("duration") duration: Int? = null,
+    ): List<LyricsResponse>
 }
 
 /** Direct iTunes Search API: independent second API for metadata and official 30s previews. */

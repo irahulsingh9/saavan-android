@@ -14,6 +14,8 @@
     <string name="login_quality">24-BIT LOSSLESS  ·  HI-RES</string>
     <string name="login_title">Saavan mein sign in karein</string>
     <string name="login_subtitle">Apna lossless library, playlists aur podcasts sync karein</string>
+    <string name="login_welcome">Wapas Swagat</string>
+    <string name="login_welcome_sub">Saavan Music par</string>
     <string name="login_tab_phone">Phone</string>
     <string name="login_tab_email">Email</string>
     <string name="login_phone_hint">Phone number</string>
@@ -36,6 +38,9 @@
     <string name="signup_quality">FREE  ·  AD-FREE MUSIC</string>
     <string name="signup_title">Account banayein</string>
     <string name="signup_subtitle">Lossless audio, lyrics aur podcasts ke liye Saavan join karein</string>
+    <string name="signup_welcome">Swagat hai</string>
+    <string name="signup_welcome_sub">Saavan Music par</string>
+    <string name="signup_err_phone">Error: account verify karne ke liye phone number zaroori hai.</string>
     <string name="signup_name_hint">Pura naam</string>
     <string name="signup_email_hint">Email address</string>
     <string name="signup_phone_hint">Phone number</string>

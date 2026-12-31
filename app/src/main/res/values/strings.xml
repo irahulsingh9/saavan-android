@@ -19,6 +19,8 @@
     <string name="login_quality">24-BIT LOSSLESS  ·  HI-RES</string>
     <string name="login_title">Sign in to Saavan</string>
     <string name="login_subtitle">Sync your lossless library, playlists, and podcasts</string>
+    <string name="login_welcome">Welcome Back</string>
+    <string name="login_welcome_sub">to Saavan Music</string>
     <string name="login_tab_phone">Phone</string>
     <string name="login_tab_email">Email</string>
     <string name="login_phone_hint">Phone number</string>
@@ -41,6 +43,9 @@
     <string name="signup_quality">FREE  ·  AD-FREE MUSIC</string>
     <string name="signup_title">Create account</string>
     <string name="signup_subtitle">Join Saavan for lossless audio, lyrics, and podcasts</string>
+    <string name="signup_welcome">Welcome</string>
+    <string name="signup_welcome_sub">to Saavan Music</string>
+    <string name="signup_err_phone">Error: a phone number is required to verify your account.</string>
     <string name="signup_name_hint">Full name</string>
     <string name="signup_email_hint">Email address</string>
     <string name="signup_phone_hint">Phone number</string>

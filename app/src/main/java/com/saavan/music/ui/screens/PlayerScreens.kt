@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -32,7 +35,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -218,7 +221,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (i == 0) {
-                                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = if (active) Color.White else TextSecondary, modifier = Modifier.size(13.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = if (active) Color.White else TextSecondary, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 Text(label, color = if (active) Color.White else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -345,31 +348,66 @@ private fun parseLrc(lrc: String): List<LyricsLine> {
 @Composable
 fun LyricsScreen(onBack: () -> Unit) {
     val state by PlayerManager.state.collectAsState()
-    var lines by remember { mutableStateOf(fallbackLyrics.map { LyricsLine(it.second, it.first) }) }
+    var lines by remember { mutableStateOf<List<LyricsLine>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var synced by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.title, state.artist) {
         loading = true
-        val primary = runCatching { ApiClient.lyricsApi.get(state.artist, state.title) }.getOrNull()
-        val synced = primary?.syncedLyrics?.let { parseLrc(it) }.orEmpty()
-        if (synced.isNotEmpty()) {
-            lines = synced
-        } else {
-            // Second lyrics API fallback.
-            val fallback = runCatching { ApiClient.secondaryLyricsApi.get(state.artist, state.title) }.getOrNull()
-            val text = primary?.plainLyrics ?: fallback?.lyrics
-            if (!text.isNullOrBlank()) {
-                lines = text.lineSequence().mapIndexed { i, l ->
-                    LyricsLine((i * 4000).toLong(), l)
-                }.toList()
+        error = null
+        lines = emptyList()
+        synced = false
+        val durationSec = if (state.durationMs > 0) (state.durationMs / 1000).toInt() else null
+        var foundSynced: List<LyricsLine>? = null
+        var plainText: String? = null
+
+        // 1. LRCLIB exact get
+        runCatching { ApiClient.lyricsApi.get(state.artist, state.title, null, durationSec) }.getOrNull()?.let { res ->
+            res.syncedLyrics?.let { parseLrc(it) }?.takeIf { it.isNotEmpty() }?.let { foundSynced = it }
+            if (foundSynced == null) plainText = res.plainLyrics
+        }
+        // 2. LRCLIB search fallback
+        if (foundSynced == null && plainText.isNullOrBlank()) {
+            runCatching { ApiClient.lyricsApi.search(state.title, state.artist, null, durationSec) }.getOrNull()?.let { list ->
+                val withSynced = list.firstOrNull { !it.syncedLyrics.isNullOrBlank() }
+                if (withSynced != null) {
+                    foundSynced = parseLrc(withSynced.syncedLyrics!!)
+                } else {
+                    plainText = list.firstOrNull()?.plainLyrics
+                }
             }
+        }
+        // 3. lyrics.ovh fallback
+        if (foundSynced == null && plainText.isNullOrBlank()) {
+            runCatching { ApiClient.secondaryLyricsApi.get(state.artist, state.title) }.getOrNull()?.lyrics?.let { plainText = it }
+        }
+
+        if (foundSynced != null) {
+            lines = foundSynced!!
+            synced = true
+        } else if (!plainText.isNullOrBlank()) {
+            lines = plainText!!.lineSequence().filter { it.isNotBlank() }.mapIndexed { i, l ->
+                LyricsLine((i * 4000).toLong(), l.trim())
+            }.toList()
+            synced = false
+        } else {
+            lines = emptyList()
+            error = "No lyrics found for this track."
         }
         loading = false
     }
 
-    val currentIndex = lines.indexOfLast { it.timeMs <= state.positionMs }.coerceAtLeast(0)
+    val currentIndex = if (synced && lines.isNotEmpty()) lines.indexOfLast { it.timeMs <= state.positionMs }.coerceAtLeast(0) else -1
     val duration = if (state.durationMs > 0) state.durationMs else 258000L
     val progress = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(currentIndex, lines) {
+        if (synced && currentIndex in lines.indices) {
+            runCatching { listState.animateScrollToItem(currentIndex, scrollOffset = -40) }
+        }
+    }
 
     SaavanBackground {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -385,40 +423,49 @@ fun LyricsScreen(onBack: () -> Unit) {
                     Text(state.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(state.artist, color = TextSecondary, fontSize = 12.sp)
                 }
-                PillTag("Synced", Green)
+                PillTag(if (synced) "Synced" else "Plain", if (synced) Green else Color(0xFF9DBBFF))
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF12251F)).border(1.dp, Color(0xFF1F5F4A), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (synced) Green else Color(0xFF9DBBFF)))
                     Spacer(Modifier.width(6.dp))
-                    Text("LIVE LYRICS  ·  TAP LINE TO SEEK", color = Color(0xFFB9E8D8), fontSize = 9.sp, letterSpacing = 0.6.sp)
+                    Text(if (synced) "LIVE LYRICS  ·  TAP LINE TO SEEK" else "LYRICS  ·  TAP LINE TO SEEK", color = Color(0xFFB9E8D8), fontSize = 9.sp, letterSpacing = 0.6.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Chorus", color = Color(0xFF9DBBFF), fontSize = 11.sp)
+                Text(if (synced) "Synced" else "Plain", color = Color(0xFF9DBBFF), fontSize = 11.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                if (loading) Text("Loading lyrics…", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
-                lines.forEachIndexed { i, line ->
-                    val active = i == currentIndex
-                    Text(
-                        line.text,
-                        color = if (active) Color.White else Color(0xFFD3DAEA),
-                        fontSize = if (active) 17.sp else 15.sp,
-                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                        lineHeight = 23.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (active) Color(0xFF2A3F8F).copy(alpha = 0.55f) else Color.Transparent)
-                            .border(if (active) 1.dp else 0.dp, if (active) Blue.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(14.dp))
-                            .clickable { PlayerManager.seekTo(line.timeMs) }
-                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                    )
+            if (loading) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Loading lyrics…", color = TextSecondary, fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(12.dp))
+            } else if (lines.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(error ?: "No lyrics available.", color = TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            } else {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                    itemsIndexed(lines) { i, line ->
+                        val active = synced && i == currentIndex
+                        Text(
+                            line.text,
+                            color = if (active) Color.White else Color(0xFFD3DAEA),
+                            fontSize = if (active) 17.sp else 15.sp,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                            lineHeight = 23.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) Color(0xFF2A3F8F).copy(alpha = 0.55f) else Color.Transparent)
+                                .border(if (active) 1.dp else 0.dp, if (active) Blue.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(14.dp))
+                                .clickable { if (synced) PlayerManager.seekTo(line.timeMs) }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+                    item { Spacer(Modifier.height(12.dp)) }
+                }
             }
             SaavanCard(Modifier.fillMaxWidth(), corner = 24.dp) {
                 Column {
@@ -428,7 +475,7 @@ fun LyricsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth()) {
                         Text(formatTime(state.positionMs), color = TextSecondary, fontSize = 11.sp)
-                        Text("24-BIT  ·  SYNCED", color = Color(0xFF9DBBFF), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text(if (synced) "24-BIT  ·  SYNCED" else "24-BIT", color = Color(0xFF9DBBFF), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                         Text(formatTime(duration), color = TextSecondary, fontSize = 11.sp)
                     }
                     Spacer(Modifier.height(8.dp))

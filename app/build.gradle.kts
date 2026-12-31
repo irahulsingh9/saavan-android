@@ -87,8 +87,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
 
-    // Google Sign-In
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // Google Sign-In via Credential Manager (Google Identity Services).
+    // Replaces the deprecated com.google.android.gms.auth.api.signin.* API.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
     // Facebook Sign-In
     implementation("com.facebook.android:facebook-login:17.0.2")
 

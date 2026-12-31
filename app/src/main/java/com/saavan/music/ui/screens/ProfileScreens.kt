@@ -22,9 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CardGiftcard
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Settings
@@ -162,7 +162,7 @@ fun ProfileScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpen: (St
                         ShortcutTile(Icons.Rounded.WorkspacePremium, "Subscription", Modifier.weight(1f)) { onOpen("settings") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ShortcutTile(Icons.Rounded.HelpOutline, "Help & Support", Modifier.weight(1f)) { onOpen("help") }
+                        ShortcutTile(Icons.AutoMirrored.Rounded.HelpOutline, "Help & Support", Modifier.weight(1f)) { onOpen("help") }
                         ShortcutTile(Icons.Rounded.Tune, "Preferences", Modifier.weight(1f)) { onOpen("preferences") }
                     }
                 }
@@ -171,7 +171,7 @@ fun ProfileScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpen: (St
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF141926)).border(1.dp, Color(0xFF5B2B33), RoundedCornerShape(16.dp)).clickable { onOpen("logout") }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Log out", color = Color(0xFFFF9B9B), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     Text("›", color = Color(0xFFFF9B9B), fontSize = 18.sp)
@@ -631,7 +631,7 @@ fun LogoutScreen(onBack: () -> Unit, onLoggedOut: () -> Unit) {
             Column(Modifier.weight(1f).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(80.dp))
                 Box(Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF2A1A26)).border(1.dp, Color(0xFF5B2B33), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = Danger, modifier = Modifier.size(40.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = Danger, modifier = Modifier.size(40.dp))
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("Log out of Saavan?", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)

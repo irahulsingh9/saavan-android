@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
 import com.facebook.login.LoginManager
 import com.saavan.music.R
 import com.saavan.music.data.ApiClient
@@ -251,31 +250,6 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
     val scope = rememberCoroutineScope()
     val googleConfigured = context.getString(R.string.google_web_client_id) != "YOUR_GOOGLE_WEB_CLIENT_ID"
     val facebookConfigured = context.getString(R.string.facebook_app_id) != "YOUR_FACEBOOK_APP_ID"
-    val googleLauncher = rememberGoogleSignInLauncher { account ->
-        if (account != null) {
-            val idToken = account.idToken
-            if (idToken.isNullOrBlank()) {
-                googleMessage = context.getString(R.string.login_failed_google_missing)
-                return@rememberGoogleSignInLauncher
-            }
-            scope.launch {
-                loading = true
-                googleMessage = null
-                try {
-                    val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to idToken))
-                    SessionStore.saveTokens(tokens, account.email)
-                    googleMessage = "Signed in as ${account.email}"
-                    onSuccess(false)
-                } catch (e: Exception) {
-                    googleMessage = context.getString(R.string.login_failed_google, e.message ?: context.getString(R.string.login_waiting))
-                } finally {
-                    loading = false
-                }
-            }
-        } else {
-            googleMessage = context.getString(R.string.login_failed_google_cancel)
-        }
-    }
     val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
         if (token != null) {
             scope.launch {
@@ -329,21 +303,11 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     }
                 }
             }
-            Spacer(Modifier.height(54.dp))
-            SaavanCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF191540)).border(1.dp, Color(0xFF34307A), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Green, modifier = Modifier.size(34.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(stringResource(R.string.login_quality), color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
-                        Text(stringResource(R.string.login_title), color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.login_subtitle), color = TextSecondary, fontSize = 12.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(48.dp))
+            Text(stringResource(R.string.login_welcome), color = TextPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(stringResource(R.string.login_welcome_sub), color = TextSecondary, fontSize = 18.sp)
+            Spacer(Modifier.height(30.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF121622)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(4.dp)) {
                 listOf(stringResource(R.string.login_tab_phone), stringResource(R.string.login_tab_email)).forEachIndexed { i, label ->
                     Box(
@@ -416,8 +380,26 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
                     if (!googleConfigured) { googleMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
-                    val client = createGoogleSignInClient(context)
-                    googleLauncher.launch(client.signInIntent)
+                    scope.launch {
+                        loading = true
+                        googleMessage = null
+                        try {
+                            val result = signInWithGoogle(context, context.getString(R.string.google_web_client_id))
+                            val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to result.idToken))
+                            SessionStore.saveTokens(tokens, result.email)
+                            googleMessage = "Signed in as ${result.email}"
+                            onSuccess(false)
+                        } catch (e: Exception) {
+                            val msg = e.message ?: ""
+                            googleMessage = if (msg.contains("cancel", ignoreCase = true)) {
+                                context.getString(R.string.login_failed_google_cancel)
+                            } else {
+                                context.getString(R.string.login_failed_google, msg.ifBlank { context.getString(R.string.login_waiting) })
+                            }
+                        } finally {
+                            loading = false
+                        }
+                    }
                 }
                 SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
@@ -453,31 +435,6 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
     val scope = rememberCoroutineScope()
     val googleConfigured = context.getString(R.string.google_web_client_id) != "YOUR_GOOGLE_WEB_CLIENT_ID"
     val facebookConfigured = context.getString(R.string.facebook_app_id) != "YOUR_FACEBOOK_APP_ID"
-    val googleLauncher = rememberGoogleSignInLauncher { account ->
-        if (account != null) {
-            val idToken = account.idToken
-            if (idToken.isNullOrBlank()) {
-                socialMessage = context.getString(R.string.signup_failed_google_missing)
-                return@rememberGoogleSignInLauncher
-            }
-            scope.launch {
-                loading = true
-                socialMessage = null
-                try {
-                    val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to idToken))
-                    SessionStore.saveTokens(tokens, account.email)
-                    socialMessage = "Signed up as ${account.email}"
-                    onSuccess(true)
-                } catch (e: Exception) {
-                    socialMessage = context.getString(R.string.signup_failed_google, e.message ?: context.getString(R.string.signup_waiting))
-                } finally {
-                    loading = false
-                }
-            }
-        } else {
-            socialMessage = context.getString(R.string.signup_failed_google_cancel)
-        }
-    }
     val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
         if (token != null) {
             scope.launch {
@@ -517,24 +474,14 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     Text("256-Bit Encrypted", color = TextPrimary, fontSize = 11.sp)
                 }
             }
-            Spacer(Modifier.height(40.dp))
-            SaavanCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF191540)).border(1.dp, Color(0xFF34307A), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Green, modifier = Modifier.size(34.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(stringResource(R.string.signup_quality), color = Color(0xFF8FB0FF), fontSize = 10.sp, letterSpacing = 1.sp)
-                        Text(stringResource(R.string.signup_title), color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.signup_subtitle), color = TextSecondary, fontSize = 12.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            SaavanField(name, { name = it }, stringResource(R.string.signup_name_hint), leading = Icons.Rounded.Person)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(32.dp))
+            Text(stringResource(R.string.signup_welcome), color = TextPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(stringResource(R.string.signup_welcome_sub), color = TextSecondary, fontSize = 18.sp)
+            Spacer(Modifier.height(26.dp))
             SaavanField(email, { email = it }, stringResource(R.string.signup_email_hint), leading = Icons.Rounded.Email, keyboardType = KeyboardType.Email)
+            Spacer(Modifier.height(10.dp))
+            SaavanField(name, { name = it }, stringResource(R.string.signup_name_hint), leading = Icons.Rounded.Person)
             Spacer(Modifier.height(10.dp))
             SaavanField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, stringResource(R.string.signup_phone_hint), leading = Icons.Rounded.Phone, keyboardType = KeyboardType.Phone)
             Spacer(Modifier.height(10.dp))
@@ -565,8 +512,10 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     loading = true
                     message = null
                     try {
-                        if (name.isBlank() || phone.length < 10) {
+                        if (name.isBlank()) {
                             message = context.getString(R.string.signup_err_name)
+                        } else if (phone.length < 10) {
+                            message = context.getString(R.string.signup_err_phone)
                         } else {
                             SessionStore.name = name
                             SessionStore.email = email
@@ -593,8 +542,26 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
                     if (!googleConfigured) { socialMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
-                    val client = createGoogleSignInClient(context)
-                    googleLauncher.launch(client.signInIntent)
+                    scope.launch {
+                        loading = true
+                        socialMessage = null
+                        try {
+                            val result = signInWithGoogle(context, context.getString(R.string.google_web_client_id))
+                            val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to result.idToken))
+                            SessionStore.saveTokens(tokens, result.email)
+                            socialMessage = "Signed up as ${result.email}"
+                            onSuccess(true)
+                        } catch (e: Exception) {
+                            val msg = e.message ?: ""
+                            socialMessage = if (msg.contains("cancel", ignoreCase = true)) {
+                                context.getString(R.string.signup_failed_google_cancel)
+                            } else {
+                                context.getString(R.string.signup_failed_google, msg.ifBlank { context.getString(R.string.signup_waiting) })
+                            }
+                        } finally {
+                            loading = false
+                        }
+                    }
                 }
                 SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
