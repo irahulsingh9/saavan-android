@@ -1,0 +1,24 @@
+package com.saavan.music
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.saavan.music.data.SessionStore
+import com.saavan.music.player.PlayerManager
+import com.saavan.music.ui.AppNav
+import com.saavan.music.ui.theme.SaavanTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        SessionStore.init(this)
+        PlayerManager.init(this)
+        setContent {
+            SaavanTheme {
+                AppNav()
+            }
+        }
+    }
+}

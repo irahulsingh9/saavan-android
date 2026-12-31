@@ -1,0 +1,449 @@
+package com.saavan.music.ui.screens
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import com.saavan.music.data.ApiClient
+import com.saavan.music.data.LyricsLine
+import com.saavan.music.player.NowPlaying
+import com.saavan.music.player.PlayerManager
+import com.saavan.music.ui.Artwork
+import com.saavan.music.ui.PillTag
+import com.saavan.music.ui.SaavanBackground
+import com.saavan.music.ui.SaavanCard
+import com.saavan.music.ui.SegmentedMusicPodcast
+import com.saavan.music.ui.formatTime
+import com.saavan.music.ui.theme.Blue
+import com.saavan.music.ui.theme.Card
+import com.saavan.music.ui.theme.CardBorder
+import com.saavan.music.ui.theme.Green
+import com.saavan.music.ui.theme.Lavender
+import com.saavan.music.ui.theme.TextPrimary
+import com.saavan.music.ui.theme.TextSecondary
+
+private data class QueueItem(val title: String, val artist: String, val duration: String)
+
+private val sampleQueue = listOf(
+    QueueItem("Golden Rhodes", "Julian Mercer", "03:51"),
+    QueueItem("Blue Velvet Hour", "Clara Vance", "04:54"),
+    QueueItem("Neon Echoes", "Kiasmos", "04:26"),
+)
+
+@Composable
+fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
+    val state by PlayerManager.state.collectAsState()
+    if (state.isYouTube) {
+        YouTubeNowPlaying(state, onBack)
+        return
+    }
+    var segment by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(0) }
+    val duration = if (state.durationMs > 0) state.durationMs else 258000L
+    val progress = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+
+    SaavanBackground {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = TextPrimary, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("PLAYING FROM ALBUM", color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text("Midnight Kyoto", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Tune, contentDescription = "Equalizer", tint = TextPrimary, modifier = Modifier.size(19.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SegmentedMusicPodcast(segment) { segment = it }
+            Spacer(Modifier.height(18.dp))
+            // Artwork with side previews
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.size(width = 38.dp, height = 110.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A3350)))
+                Spacer(Modifier.width(10.dp))
+                Artwork(state.artworkUrl, 236.dp, 26.dp)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(width = 38.dp, height = 110.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A3350)))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(10, 20, 14, 24, 12, 18).forEach { h ->
+                        Box(Modifier.padding(horizontal = 1.5.dp).width(3.dp).height(h.dp).clip(RoundedCornerShape(2.dp)).background(if (h > 14) Blue else Color(0xFF9DBBFF)))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+                    Text(state.artist, color = TextSecondary, fontSize = 13.sp)
+                }
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = "Like", tint = Blue, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B2030)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color(0xFFB9C8FF), modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Flat", color = TextPrimary, fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B2030)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("◉ 3D", color = TextPrimary, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF232A3B))) {
+                Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(4.dp)).background(Blue))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatTime(state.positionMs), color = TextSecondary, fontSize = 11.sp)
+                Text("24-BIT  ·  HQ", color = Color(0xFF9DBBFF), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(formatTime(duration), color = TextSecondary, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = TextSecondary, modifier = Modifier.size(21.dp))
+                IconButton(onClick = { PlayerManager.previous() }) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(28.dp)) }
+                Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4B7BFF), Color(0xFF3A55E8)))).clickable { PlayerManager.toggle() }, contentAlignment = Alignment.Center) {
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play or pause", tint = Color.White, modifier = Modifier.size(34.dp))
+                }
+                IconButton(onClick = { PlayerManager.next() }) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(28.dp)) }
+                Icon(Icons.Rounded.Repeat, contentDescription = "Repeat", tint = TextSecondary, modifier = Modifier.size(21.dp))
+            }
+            state.errorMessage?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = Color(0xFF9DBBFF), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+            val platformLinks = state.links
+            if (!platformLinks.isNullOrEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("FULL SONG ON", color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    platformLinks.forEach { (name, _) ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Card)
+                                .border(1.dp, CardBorder, RoundedCornerShape(50))
+                                .clickable { PlayerManager.openFullSong(name) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                when (name) {
+                                    "jiosaavn" -> "JioSaavn"
+                                    "youtube" -> "YouTube"
+                                    "spotify" -> "Spotify"
+                                    "amazon" -> "Amazon Music"
+                                    else -> name.replaceFirstChar { it.uppercase() }
+                                },
+                                color = TextPrimary, fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            SaavanCard(Modifier.fillMaxWidth(), corner = 22.dp) {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Up Next", "Lyrics", "Notes").forEachIndexed { i, label ->
+                            val active = tab == i
+                            Row(
+                                Modifier.clip(RoundedCornerShape(50)).background(if (active) Blue else Color.Transparent).clickable {
+                                    tab = i
+                                    if (i == 1) onOpenLyrics()
+                                }.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (i == 0) {
+                                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = if (active) Color.White else TextSecondary, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(label, color = if (active) Color.White else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    sampleQueue.forEach { q ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Artwork(null, 40.dp, 10.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(q.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(q.artist, color = TextSecondary, fontSize = 11.sp)
+                            }
+                            Text(q.duration, color = TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YouTubeNowPlaying(state: NowPlaying, onBack: () -> Unit) {
+    val context = LocalContext.current
+    SaavanBackground {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = TextPrimary, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("PLAYING FROM YOUTUBE", color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text("Embedded Player", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.weight(1f))
+                PillTag("YOUTUBE", Color(0xFFEF4444))
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black).border(1.dp, CardBorder, RoundedCornerShape(20.dp))
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            settings.domStorageEnabled = true
+                            webChromeClient = WebChromeClient()
+                            webViewClient = WebViewClient()
+                            loadUrl("https://www.youtube.com/embed/${state.id}?autoplay=1&playsinline=1&rel=0")
+                        }
+                    },
+                    update = { web ->
+                        val wanted = "https://www.youtube.com/embed/${state.id}?autoplay=1&playsinline=1&rel=0"
+                        if (web.url != wanted) web.loadUrl(wanted)
+                    },
+                    onRelease = { web -> web.destroy() }
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            SaavanCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+                Column {
+                    Text(state.title, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(state.artist, color = TextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Full song plays in the official YouTube embedded player. No audio is downloaded.", color = Color(0xFF9DBBFF), fontSize = 11.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Blue).clickable {
+                                val web = state.webUrl ?: "https://www.youtube.com/watch?v=${state.id}"
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web))) }
+                            }.padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("Open in YouTube", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable(onClick = onBack).padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("Back", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("YouTube catalog: search, playlists and trending music use the official Data API.", color = TextSecondary, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))
+        }
+    }
+}
+
+private val fallbackLyrics = listOf(
+    "Silver drops fall across the crossing light," to 6000L,
+    "Neon pools along the wet stone street," to 16000L,
+    "Last train humming beneath our feet," to 28000L,
+    "Midnight Kyoto fades into the rain." to 40000L,
+    "Paper lanterns blur in amber glass," to 54000L,
+    "Soft piano echoes through the pass," to 68000L,
+    "Every frequency holds the night in place," to 82000L,
+    "Until the morning clears the mist away." to 96000L,
+)
+
+private fun parseLrc(lrc: String): List<LyricsLine> {
+    val out = mutableListOf<LyricsLine>()
+    val regex = Regex("\\[(\\d{1,2}):(\\d{1,2})(?:[.:](\\d{1,3}))?]\\s*(.*)")
+    lrc.lines().forEach { line ->
+        val m = regex.find(line) ?: return@forEach
+        val min = m.groupValues[1].toLongOrNull() ?: 0
+        val sec = m.groupValues[2].toLongOrNull() ?: 0
+        val fracRaw = m.groupValues[3]
+        val ms = when (fracRaw.length) { 1 -> (fracRaw.toLongOrNull() ?: 0) * 100; 2 -> (fracRaw.toLongOrNull() ?: 0) * 10; 3 -> fracRaw.toLongOrNull() ?: 0; else -> 0 }
+        val text = m.groupValues[4].trim()
+        if (text.isNotEmpty()) out.add(LyricsLine(min * 60000 + sec * 1000 + ms, text))
+    }
+    return out.sortedBy { it.timeMs }
+}
+
+@Composable
+fun LyricsScreen(onBack: () -> Unit) {
+    val state by PlayerManager.state.collectAsState()
+    var lines by remember { mutableStateOf(fallbackLyrics.map { LyricsLine(it.second, it.first) }) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(state.title, state.artist) {
+        loading = true
+        val primary = runCatching { ApiClient.lyricsApi.get(state.artist, state.title) }.getOrNull()
+        val synced = primary?.syncedLyrics?.let { parseLrc(it) }.orEmpty()
+        if (synced.isNotEmpty()) {
+            lines = synced
+        } else {
+            // Second lyrics API fallback.
+            val fallback = runCatching { ApiClient.secondaryLyricsApi.get(state.artist, state.title) }.getOrNull()
+            val text = primary?.plainLyrics ?: fallback?.lyrics
+            if (!text.isNullOrBlank()) {
+                lines = text.lineSequence().mapIndexed { i, l ->
+                    LyricsLine((i * 4000).toLong(), l)
+                }.toList()
+            }
+        }
+        loading = false
+    }
+
+    val currentIndex = lines.indexOfLast { it.timeMs <= state.positionMs }.coerceAtLeast(0)
+    val duration = if (state.durationMs > 0) state.durationMs else 258000L
+    val progress = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+
+    SaavanBackground {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close lyrics", tint = TextPrimary, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Artwork(state.artworkUrl, 42.dp, 10.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(state.artist, color = TextSecondary, fontSize = 12.sp)
+                }
+                PillTag("Synced", Green)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF12251F)).border(1.dp, Color(0xFF1F5F4A), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+                    Spacer(Modifier.width(6.dp))
+                    Text("LIVE LYRICS  ·  TAP LINE TO SEEK", color = Color(0xFFB9E8D8), fontSize = 9.sp, letterSpacing = 0.6.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Text("Chorus", color = Color(0xFF9DBBFF), fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                if (loading) Text("Loading lyrics…", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
+                lines.forEachIndexed { i, line ->
+                    val active = i == currentIndex
+                    Text(
+                        line.text,
+                        color = if (active) Color.White else Color(0xFFD3DAEA),
+                        fontSize = if (active) 17.sp else 15.sp,
+                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                        lineHeight = 23.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) Color(0xFF2A3F8F).copy(alpha = 0.55f) else Color.Transparent)
+                            .border(if (active) 1.dp else 0.dp, if (active) Blue.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(14.dp))
+                            .clickable { PlayerManager.seekTo(line.timeMs) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            SaavanCard(Modifier.fillMaxWidth(), corner = 24.dp) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF232A3B))) {
+                        Box(Modifier.fillMaxWidth(progress).height(3.dp).clip(RoundedCornerShape(3.dp)).background(Lavender))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(formatTime(state.positionMs), color = TextSecondary, fontSize = 11.sp)
+                        Text("24-BIT  ·  SYNCED", color = Color(0xFF9DBBFF), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text(formatTime(duration), color = TextSecondary, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = "Like", tint = Blue, modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { PlayerManager.previous() }) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(26.dp)) }
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4B7BFF), Color(0xFF3A55E8)))).clickable { PlayerManager.toggle() }, contentAlignment = Alignment.Center) {
+                            Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play or pause", tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        IconButton(onClick = { PlayerManager.next() }) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(26.dp)) }
+                        Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = TextSecondary, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
