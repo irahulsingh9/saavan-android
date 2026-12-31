@@ -31,20 +31,22 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Check release settings
+        id: signing
         env:
           KEYSTORE_B64: ${{ secrets.SAAVAN_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.SAAVAN_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.SAAVAN_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.SAAVAN_KEY_PASSWORD }}
         run: |
-          fail=0
-          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_BASE64"; fail=1; fi
-          if [ -z "$KEYSTORE_PASS" ]; then echo "::error::Missing secret SAAVAN_KEYSTORE_PASSWORD"; fail=1; fi
-          if [ -z "$KEY_ALIAS" ]; then echo "::error::Missing secret SAAVAN_KEY_ALIAS"; fail=1; fi
-          if [ -z "$KEY_PASS" ]; then echo "::error::Missing secret SAAVAN_KEY_PASSWORD"; fail=1; fi
-          exit $fail
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Release signing secrets are not configured; building installable debug-signed APK instead."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Decode release keystore
+        if: steps.signing.outputs.available == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.SAAVAN_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.SAAVAN_KEYSTORE_PASSWORD }}
@@ -62,15 +64,23 @@ jobs:
           chmod 600 keystore.properties keystore/saavan-release.jks
 
       - name: Build signed release APK
+        if: steps.signing.outputs.available == 'true'
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
       - name: Verify APK signature
+        if: steps.signing.outputs.available == 'true'
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
+
+      - name: Build debug-signed APK fallback
+        if: steps.signing.outputs.available != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Remove keystore from runner
         if: always()
@@ -80,17 +90,25 @@ jobs:
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: saavan-debug-test-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: saavan-apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED: ${{ steps.signing.outputs.available }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          FILE="saavan-${VERSION}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$FILE"
+          if [ "$SIGNED" = "true" ]; then
+            FILE="saavan-${VERSION}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$FILE"
+          else
+            FILE="saavan-${VERSION}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$FILE"
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$FILE" --clobber
           else
