@@ -69,8 +69,6 @@
     <string name="signup_failed_google">Google sign-up failed: %1$s</string>
     <string name="signup_failed_google_cancel">Google sign-up failed or cancelled.</string>
     <string name="signup_failed_fb">Facebook sign-up failed: %1$s</string>
-    <string name="signup_failed_google">Google sign-up failed: %1$s</string>
-    <string name="signup_failed_fb">Facebook sign-up failed: %1$s</string>
     <string name="signup_failed_cancel">Google sign-up failed or cancelled.</string>
 
     <!-- Language -->

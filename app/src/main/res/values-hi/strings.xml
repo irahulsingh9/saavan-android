@@ -67,7 +67,5 @@
 
     <!-- Signup failure messages -->
     <string name="signup_failed_google_missing">Google sign-up fail hua: id token missing hai.</string>
-    <string name="signup_failed_google">Google sign-up fail hua: %1$s</string>
     <string name="signup_failed_google_cancel">Google sign-up fail ya cancel hua.</string>
-    <string name="signup_failed_fb">Facebook sign-up fail hua: %1$s</string>
 </resources>
