@@ -40,6 +40,22 @@ object SessionStore {
         get() = prefs.getString("language", "English") ?: "English"
         set(value) = prefs.edit().putString("language", value).apply()
 
+    var privacyAccepted: Boolean
+        get() = prefs.getBoolean("privacy_accepted", false)
+        set(value) = prefs.edit().putBoolean("privacy_accepted", value).apply()
+
+    var vibration3d: Boolean
+        get() = prefs.getBoolean("vibration_3d", true)
+        set(value) = prefs.edit().putBoolean("vibration_3d", value).apply()
+
+    var equalizerAnimated: Boolean
+        get() = prefs.getBoolean("equalizer_animated", true)
+        set(value) = prefs.edit().putBoolean("equalizer_animated", value).apply()
+
+    var updateDismissedCode: Int
+        get() = prefs.getInt("update_dismissed_code", 0)
+        set(value) = prefs.edit().putInt("update_dismissed_code", value).apply()
+
     var recentSearches: List<String>
         get() = prefs.getString("recent_searches", "")!!.split("\n").filter { it.isNotBlank() }
         set(value) {

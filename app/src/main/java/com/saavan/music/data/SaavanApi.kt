@@ -140,6 +140,37 @@ interface SaavanApi {
 
     @GET("music/tracks")
     suspend fun tracks(): List<TrackDto>
+
+    // Lyrics server fallback (LRCLIB -> lyrics.ovh chain on the server)
+    @GET("api/lyrics")
+    suspend fun serverLyrics(
+        @Query("title") title: String,
+        @Query("artist") artist: String,
+        @Query("album") album: String? = null,
+        @Query("duration") duration: Int? = null,
+    ): LyricsResponse
+
+    // Liked songs
+    @GET("api/likes")
+    suspend fun likes(): LikesResponse
+
+    @POST("api/likes")
+    suspend fun like(@Body body: Map<String, String>): SimpleResponse
+
+    @DELETE("api/likes")
+    suspend fun unlike(@Query("provider") provider: String, @Query("id") id: String): SimpleResponse
+
+    // Suggestions after a song ends
+    @GET("api/catalog/suggestions")
+    suspend fun suggestions(@Query("seed") seed: String, @Query("limit") limit: Int = 6): CatalogSearchResponse
+
+    // Import playlist from Spotify / YouTube / Apple Music / JioSaavn
+    @GET("api/catalog/import/playlist")
+    suspend fun importPlaylist(@Query("url") url: String): ImportPlaylistResponse
+
+    // In-app update check
+    @GET("api/app/version")
+    suspend fun appVersion(): AppVersionResponse
 }
 
 /** Public lyrics API (LRCLIB, no key). */

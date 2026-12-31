@@ -1,8 +1,14 @@
 package com.saavan.music.ui.screens
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -146,12 +152,13 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 }
 
 @Composable
-fun OutlineButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun OutlineButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = TextPrimary),
+        colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = TextPrimary, disabledContainerColor = Card.copy(alpha = 0.5f), disabledContentColor = TextSecondary),
         border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
     ) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -182,8 +189,17 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
     val visible = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible.value = true }
     val alpha by animateFloatAsState(targetValue = if (visible.value) 1f else 0f, animationSpec = tween(800), label = "splashAlpha")
-    val scale by animateFloatAsState(targetValue = if (visible.value) 1f else 0.6f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashScale")
+    val scale by animateFloatAsState(targetValue = if (visible.value) 1f else 0.6f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "splashScale")
     val slideUp by animateFloatAsState(targetValue = if (visible.value) 0f else 40f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashSlide")
+    val titleAlpha by animateFloatAsState(targetValue = if (visible.value) 1f else 0f, animationSpec = tween(700, delayMillis = 260, easing = FastOutSlowInEasing), label = "titleAlpha")
+    val titleRise by animateFloatAsState(targetValue = if (visible.value) 0f else 24f, animationSpec = tween(700, delayMillis = 260, easing = FastOutSlowInEasing), label = "titleRise")
+
+    val pulse = rememberInfiniteTransition(label = "splashPulse")
+    val glow by pulse.animateFloat(0.9f, 1.12f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
+    val orbit by pulse.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "orbit")
+    val orbitBack by pulse.animateFloat(360f, 0f, infiniteRepeatable(tween(13000, easing = LinearEasing)), label = "orbitBack")
+    val eq by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eq")
+
     SaavanBackground {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).graphicsLayer { this.alpha = alpha; this.translationY = slideUp }) {
             Spacer(Modifier.height(26.dp))
@@ -197,12 +213,21 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
             }
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(228.dp).clip(CircleShape).border(1.dp, Color(0xFF2A3350), CircleShape))
-                    Box(Modifier.size(198.dp).clip(CircleShape).border(1.dp, Color(0xFF23345E), CircleShape))
+                Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+                    // Rotating outer ring with an orbiting accent dot.
+                    Box(Modifier.size(228.dp).graphicsLayer { rotationZ = orbit }) {
+                        Box(Modifier.size(228.dp).clip(CircleShape).border(1.dp, Color(0xFF2A3350), CircleShape))
+                        Box(Modifier.align(Alignment.TopCenter).size(9.dp).clip(CircleShape).background(Blue))
+                    }
+                    // Counter-rotating inner ring with a second accent dot.
+                    Box(Modifier.size(198.dp).graphicsLayer { rotationZ = orbitBack }) {
+                        Box(Modifier.size(198.dp).clip(CircleShape).border(1.dp, Color(0xFF23345E), CircleShape))
+                        Box(Modifier.align(Alignment.BottomCenter).size(6.dp).clip(CircleShape).background(Lavender))
+                    }
+                    // Pulsing core glow behind the logo note.
                     Box(
-                        Modifier.size(156.dp).clip(CircleShape).background(
-                            Brush.radialGradient(listOf(Color(0xFF2A2260), Color(0xFF161A3A)))
+                        Modifier.size(156.dp).graphicsLayer { scaleX = glow; scaleY = glow }.clip(CircleShape).background(
+                            Brush.radialGradient(listOf(Color(0xFF342A78), Color(0xFF161A3A)))
                         ).border(1.dp, Color(0xFF3B3A8A), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -211,19 +236,24 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.splash_title), color = TextPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(6.dp))
-                PillTag(stringResource(R.string.splash_tag), Blue)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.splash_subtitle), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("▮▮▮", color = Blue, fontSize = 10.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.splash_spatial), color = TextPrimary, fontSize = 10.sp, letterSpacing = 1.2.sp)
+            Column(Modifier.fillMaxWidth().graphicsLayer { this.alpha = titleAlpha; this.translationY = titleRise }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.splash_title), color = TextPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    PillTag(stringResource(R.string.splash_tag), Blue)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.splash_subtitle), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Live equalizer bars.
+                        listOf(0.5f, 1f, 0.7f, 0.9f).forEach { f ->
+                            Box(Modifier.padding(horizontal = 1.5.dp).width(3.dp).height((14 * f).dp).graphicsLayer { scaleY = eq }.clip(RoundedCornerShape(2.dp)).background(Blue))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.splash_spatial), color = TextPrimary, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -242,7 +272,7 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
 }
 
 @Composable
-fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser: Boolean) -> Unit) {
+fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser: Boolean) -> Unit, onOpenPrivacy: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var googleMessage by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -273,7 +303,6 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
     var tab by remember { mutableStateOf(0) }
     var phone by remember { mutableStateOf("+91") }
     var email by remember { mutableStateOf("") }
-    var agree by remember { mutableStateOf(true) }
     var otpSent by remember { mutableStateOf(false) }
     var otp by remember { mutableStateOf("") }
     var requestId by remember { mutableStateOf<Long?>(null) }
@@ -327,12 +356,13 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                 SaavanField(otp, { otp = it.filter { ch -> ch.isDigit() } }, stringResource(R.string.login_otp_hint), leading = Icons.Rounded.Lock, keyboardType = KeyboardType.Number)
             }
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { agree = !agree }) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(if (agree) Blue else Color.Transparent).border(1.dp, if (agree) Blue else TextSecondary, CircleShape), contentAlignment = Alignment.Center) {
-                    if (agree) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onOpenPrivacy() }) {
+                val accepted = SessionStore.privacyAccepted
+                Box(Modifier.size(18.dp).clip(CircleShape).background(if (accepted) Blue else Color.Transparent).border(1.dp, if (accepted) Blue else TextSecondary, CircleShape), contentAlignment = Alignment.Center) {
+                    if (accepted) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.login_agree), color = Color(0xFFB9C5DB), fontSize = 11.sp)
+                Text(if (accepted) stringResource(R.string.login_agree) else "Read the Privacy Policy fully to continue", color = Color(0xFFB9C5DB), fontSize = 11.sp)
             }
             message?.let {
                 Spacer(Modifier.height(8.dp))
@@ -341,7 +371,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
                 text = if (loading) stringResource(R.string.login_waiting) else if (otpSent) stringResource(R.string.login_verify) else stringResource(R.string.login_send_code),
-                enabled = !loading && agree,
+                enabled = !loading && SessionStore.privacyAccepted,
             ) {
                 scope.launch {
                     loading = true
@@ -379,6 +409,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                 SocialButton(stringResource(R.string.login_google), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
+                    if (!SessionStore.privacyAccepted) { onOpenPrivacy(); return@SocialButton }
                     if (!googleConfigured) { googleMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
                     scope.launch {
                         loading = true
@@ -404,6 +435,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                 SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = facebookConfigured) {
+                    if (!SessionStore.privacyAccepted) { onOpenPrivacy(); return@SocialButton }
                     if (!facebookConfigured) { googleMessage = context.getString(R.string.signup_not_configured_fb); return@SocialButton }
                     LoginManager.getInstance().logInWithReadPermissions(
                         context as android.app.Activity,
@@ -427,7 +459,7 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
 }
 
 @Composable
-fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -> Unit, onSuccess: (isNewUser: Boolean) -> Unit = {}) {
+fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -> Unit, onSuccess: (isNewUser: Boolean) -> Unit = {}, onOpenPrivacy: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var socialMessage by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -460,7 +492,6 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
     var phone by remember { mutableStateOf("+91") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var agree by remember { mutableStateOf(true) }
 
     SaavanBackground {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -495,19 +526,20 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                 }
             )
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { agree = !agree }) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(if (agree) Blue else Color.Transparent).border(1.dp, if (agree) Blue else TextSecondary, CircleShape), contentAlignment = Alignment.Center) {
-                    if (agree) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onOpenPrivacy() }) {
+                val accepted = SessionStore.privacyAccepted
+                Box(Modifier.size(18.dp).clip(CircleShape).background(if (accepted) Blue else Color.Transparent).border(1.dp, if (accepted) Blue else TextSecondary, CircleShape), contentAlignment = Alignment.Center) {
+                    if (accepted) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.login_agree), color = Color(0xFFB9C5DB), fontSize = 11.sp)
+                Text(if (accepted) stringResource(R.string.login_agree) else "Read the Privacy Policy fully to continue", color = Color(0xFFB9C5DB), fontSize = 11.sp)
             }
             message?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, color = if (it.startsWith("Error")) Color(0xFFFF8A8A) else Green, fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(if (loading) stringResource(R.string.signup_waiting) else stringResource(R.string.signup_create), enabled = !loading && agree) {
+            PrimaryButton(if (loading) stringResource(R.string.signup_waiting) else stringResource(R.string.signup_create), enabled = !loading && SessionStore.privacyAccepted) {
                 scope.launch {
                     loading = true
                     message = null
@@ -541,6 +573,7 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                 SocialButton(stringResource(R.string.login_google), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = googleConfigured) {
+                    if (!SessionStore.privacyAccepted) { onOpenPrivacy(); return@SocialButton }
                     if (!googleConfigured) { socialMessage = context.getString(R.string.signup_not_configured_google); return@SocialButton }
                     scope.launch {
                         loading = true
@@ -566,6 +599,7 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                 SocialButton(stringResource(R.string.login_facebook), icon = {
                     androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
                 }, Modifier.weight(1f), enabled = facebookConfigured) {
+                    if (!SessionStore.privacyAccepted) { onOpenPrivacy(); return@SocialButton }
                     if (!facebookConfigured) { socialMessage = context.getString(R.string.signup_not_configured_fb); return@SocialButton }
                     LoginManager.getInstance().logInWithReadPermissions(
                         context as android.app.Activity,
@@ -590,8 +624,10 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
 
 @Composable
 fun PrivacyScreen(onBack: () -> Unit, onAccept: () -> Unit, onSignUp: () -> Unit) {
+    val scroll = rememberScrollState()
+    val readAll by remember { derivedStateOf { scroll.maxValue > 0 && scroll.value >= scroll.maxValue - 60 } }
     SaavanBackground {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onBack)
@@ -641,10 +677,24 @@ fun PrivacyScreen(onBack: () -> Unit, onAccept: () -> Unit, onSignUp: () -> Unit
             PrivacySection("3. How We Use Your Data", "Your data powers personalized mixes, time-synced lyrics, offline downloads, and seamless handoff between your phone, web player, and desktop app.")
             Spacer(Modifier.height(10.dp))
             PrivacySection("4. Your Rights & Controls", "You can update your personal info, pause listening history, manage offline downloads, sign out of all devices, or permanently delete your account anytime from Profile & Settings.")
-            Spacer(Modifier.height(16.dp))
-            PrimaryButton("I Understand & Accept", onClick = onAccept)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                if (readAll) "You have read the full Privacy Policy. You can continue now." else "Scroll to the end to unlock the Accept button.",
+                color = if (readAll) Green else TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
             Spacer(Modifier.height(10.dp))
-            OutlineButton("Continue to Sign Up", onClick = onSignUp)
+            PrimaryButton("I Understand & Accept", enabled = readAll, onClick = {
+                SessionStore.privacyAccepted = true
+                onAccept()
+            })
+            Spacer(Modifier.height(10.dp))
+            OutlineButton("Continue to Sign Up", enabled = readAll, onClick = {
+                SessionStore.privacyAccepted = true
+                onSignUp()
+            })
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -692,6 +742,7 @@ private val vibeChips = listOf(
 @Composable
 fun CategoriesScreen(onBack: () -> Unit, onContinue: () -> Unit) {
     val selected = remember { mutableStateListOf("Electronic", "Jazz", "Bollywood") }
+    val platforms = remember { mutableStateListOf("Spotify", "YouTube", "Apple Music", "JioSaavn") }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     var genres by remember { mutableStateOf(sampleGenres) }
@@ -739,6 +790,37 @@ fun CategoriesScreen(onBack: () -> Unit, onContinue: () -> Unit) {
                         Box(
                             Modifier.clip(RoundedCornerShape(50)).background(if (active) Blue else Card).border(1.dp, if (active) Blue else CardBorder, RoundedCornerShape(50)).clickable { filter = f }.padding(horizontal = 14.dp, vertical = 8.dp)
                         ) { Text(f, color = if (active) Color.White else TextSecondary, fontSize = 12.sp) }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Choose your music apps", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Powered by Saavan", color = TextSecondary, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Pick the apps you already use. Every song still comes from Saavan's own catalog.", color = TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple("Spotify", "S", Color(0xFF1DB954)),
+                        Triple("YouTube", "▶", Color(0xFFEF4444)),
+                        Triple("Apple Music", "♪", Color(0xFFFA243C)),
+                        Triple("JioSaavn", "J", Color(0xFF2BC5B4)),
+                    ).forEach { (name, symbol, color) ->
+                        val active = platforms.contains(name)
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(if (active) color.copy(alpha = 0.25f) else Card)
+                                .border(1.dp, if (active) color else CardBorder, RoundedCornerShape(50))
+                                .clickable { if (active) platforms.remove(name) else platforms.add(name) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(symbol, color = if (active) Color.White else TextSecondary, fontSize = 11.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(name, color = if (active) Color.White else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

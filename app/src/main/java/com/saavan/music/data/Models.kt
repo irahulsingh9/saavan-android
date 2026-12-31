@@ -107,5 +107,22 @@ data class TrackDto(
     val streamUrl: String? = null,
 )
 
-data class LyricsResponse(val syncedLyrics: String? = null, val plainLyrics: String? = null)
+data class LyricsResponse(val syncedLyrics: String? = null, val plainLyrics: String? = null, val source: String? = null, val found: Boolean? = null)
 data class LyricsLine(val timeMs: Long, val text: String)
+
+data class LikesResponse(val count: Int = 0, val items: List<CatalogItem> = emptyList())
+data class ImportPlaylistResponse(
+    val platform: String = "",
+    val title: String = "",
+    val query: String = "",
+    val source: String = "saavan",
+    val count: Int = 0,
+    val items: List<CatalogItem> = emptyList(),
+)
+data class AppVersionResponse(
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val apkUrl: String = "",
+    val notes: String = "",
+    val force: Boolean = false,
+)

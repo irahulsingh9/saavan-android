@@ -58,21 +58,30 @@ fun AppNav() {
             LoginScreen(
                 onBack = { nav.popBackStack() },
                 onSignUp = { go("signup") },
-                onSuccess = { homeAfterLogin() }
+                onSuccess = { homeAfterLogin() },
+                onOpenPrivacy = { go("privacy") }
             )
         }
         composable("signup") {
             SignUpScreen(
                 onBack = { nav.popBackStack() },
                 onSignIn = { go("login") },
-                onCreated = { go("login") }
+                onCreated = { go("login") },
+                onOpenPrivacy = { go("privacy") }
             )
         }
         composable("privacy") {
             PrivacyScreen(
                 onBack = { nav.popBackStack() },
-                onAccept = { go("signup") },
-                onSignUp = { go("signup") }
+                onAccept = {
+                    SessionStore.privacyAccepted = true
+                    nav.popBackStack()
+                },
+                onSignUp = {
+                    SessionStore.privacyAccepted = true
+                    nav.popBackStack()
+                    go("signup")
+                }
             )
         }
         composable("categories") {

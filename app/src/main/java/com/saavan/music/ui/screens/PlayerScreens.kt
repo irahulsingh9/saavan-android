@@ -1,8 +1,29 @@
 package com.saavan.music.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.widget.Toast
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Vibration
+import com.saavan.music.data.OfflineManager
+import com.saavan.music.data.SessionStore
+import kotlinx.coroutines.launch
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -37,6 +58,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -89,16 +111,85 @@ private val sampleQueue = listOf(
 )
 
 @Composable
+private fun AnimatedEq(playing: Boolean, animated: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "beatEq")
+    val baseHeights = listOf(10, 22, 14, 26, 12, 18)
+    val bars = baseHeights.mapIndexed { i, _ ->
+        transition.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(360 + i * 80, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar$i"
+        )
+    }
+    Row(
+        modifier = modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        bars.forEachIndexed { i, anim ->
+            val factor = if (!animated) 1f else if (playing) 0.35f + anim.value * 0.65f else 0.22f
+            Box(
+                Modifier.padding(horizontal = 1.5.dp).width(3.dp).height((baseHeights[i] * factor).dp)
+                    .clip(RoundedCornerShape(2.dp)).background(if (i % 2 == 0) Blue else Color(0xFF9DBBFF))
+            )
+        }
+    }
+}
+
+/** Vibrates the phone on the beat while 3D haptics are on (Apple Music style pulse). */
+@Composable
+private fun BeatVibration(playing: Boolean, enabled: Boolean) {
+    val context = LocalContext.current
+    LaunchedEffect(playing, enabled) {
+        if (!enabled || !playing) return@LaunchedEffect
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) return@LaunchedEffect
+        var beat = 0
+        while (true) {
+            val amp = when (beat % 4) { 0 -> 200; 1 -> 90; 2 -> 150; else -> 70 }
+            val dur = if (beat % 4 == 0) 70L else 35L
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(dur, amp))
+            } else {
+                @Suppress("DEPRECATION") vibrator.vibrate(dur)
+            }
+            beat++
+            kotlinx.coroutines.delay(if (beat % 2 == 0) 280L else 140L)
+        }
+    }
+}
+
+@Composable
 fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
     val state by PlayerManager.state.collectAsState()
     if (state.isYouTube) {
         YouTubeNowPlaying(state, onBack)
         return
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var segment by remember { mutableStateOf(0) }
     var tab by remember { mutableStateOf(0) }
+    var haptic by remember { mutableStateOf(SessionStore.vibration3d) }
+    var equalizerOn by remember { mutableStateOf(SessionStore.equalizerAnimated) }
+    var liked by remember { mutableStateOf(false) }
+    var downloaded by remember { mutableStateOf(false) }
+    var downloadBusy by remember { mutableStateOf(false) }
     val duration = if (state.durationMs > 0) state.durationMs else 258000L
     val progress = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val tuneTransition = rememberInfiniteTransition(label = "tune")
+    val tuneSpin by tuneTransition.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "tuneSpin")
+
+    LaunchedEffect(state.source, state.id) {
+        val item = PlayerManager.currentItemOrNull()
+        downloaded = item != null && OfflineManager.isDownloaded(item)
+        liked = runCatching { ApiClient.api.likes().items.any { it.source == state.source && it.id == state.id } }.getOrDefault(false)
+    }
+    BeatVibration(playing = state.isPlaying, enabled = haptic)
 
     SaavanBackground {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -113,8 +204,31 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
                     Text("Midnight Kyoto", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape).clickable {
+                        val item = PlayerManager.currentItemOrNull()
+                        if (item == null) {
+                            Toast.makeText(context, "Play a song to download it offline.", Toast.LENGTH_SHORT).show()
+                        } else if (!downloaded && !downloadBusy) {
+                            scope.launch {
+                                downloadBusy = true
+                                val url = ApiClient.playbackCandidates(item).firstOrNull()
+                                val ok = if (url != null) OfflineManager.download(item, url) else false
+                                downloaded = ok
+                                downloadBusy = false
+                                Toast.makeText(context, if (ok) "Saved for offline listening." else "Could not download this track.", Toast.LENGTH_SHORT).show()
+                            }
+                        } else if (downloaded) {
+                            Toast.makeText(context, "Already available offline.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(if (downloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download, contentDescription = "Download offline", tint = if (downloaded) Green else TextPrimary, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "Equalizer", tint = TextPrimary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Tune, contentDescription = "Equalizer", tint = if (state.isPlaying) Blue else TextPrimary, modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = if (state.isPlaying) tuneSpin else 0f })
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -130,11 +244,15 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf(10, 20, 14, 24, 12, 18).forEach { h ->
-                        Box(Modifier.padding(horizontal = 1.5.dp).width(3.dp).height(h.dp).clip(RoundedCornerShape(2.dp)).background(if (h > 14) Blue else Color(0xFF9DBBFF)))
+                AnimatedEq(
+                    playing = state.isPlaying,
+                    animated = equalizerOn,
+                    modifier = Modifier.clickable {
+                        equalizerOn = !equalizerOn
+                        SessionStore.equalizerAnimated = equalizerOn
+                        Toast.makeText(context, if (equalizerOn) "Animated equalizer on" else "Animated equalizer off", Toast.LENGTH_SHORT).show()
                     }
-                }
+                )
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -142,8 +260,32 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
                     Text(state.title, color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
                     Text(state.artist, color = TextSecondary, fontSize = 13.sp)
                 }
-                Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, CardBorder, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Favorite, contentDescription = "Like", tint = Blue, modifier = Modifier.size(19.dp))
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF1B2030)).border(1.dp, if (liked) Blue else CardBorder, CircleShape).clickable {
+                        val item = PlayerManager.currentItemOrNull()
+                        if (item == null) {
+                            Toast.makeText(context, "Play a song to like it.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val next = !liked
+                            liked = next
+                            scope.launch {
+                                runCatching {
+                                    if (next) ApiClient.api.like(
+                                        mapOf(
+                                            "source" to item.source,
+                                            "id" to item.id,
+                                            "title" to item.title,
+                                            "artist" to (item.artist ?: ""),
+                                            "artworkUrl" to (item.artworkUrl ?: "")
+                                        )
+                                    ) else ApiClient.api.unlike(item.source, item.id)
+                                }
+                            }
+                        }
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Like", tint = if (liked) Blue else TextSecondary, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B2030)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -152,8 +294,17 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
                     Text("Flat", color = TextPrimary, fontSize = 11.sp)
                 }
                 Spacer(Modifier.width(8.dp))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B2030)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("◉ 3D", color = TextPrimary, fontSize = 11.sp)
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (haptic) Color(0xFF24325C) else Color(0xFF1B2030)).border(1.dp, if (haptic) Blue else CardBorder, RoundedCornerShape(50)).clickable {
+                        haptic = !haptic
+                        SessionStore.vibration3d = haptic
+                        Toast.makeText(context, if (haptic) "3D vibration on" else "3D vibration off", Toast.LENGTH_SHORT).show()
+                    }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Vibration, contentDescription = null, tint = if (haptic) Color(0xFFB9C8FF) else TextSecondary, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (haptic) "◉ 3D" else "○ 3D", color = TextPrimary, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -163,18 +314,22 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth()) {
                 Text(formatTime(state.positionMs), color = TextSecondary, fontSize = 11.sp)
-                Text("24-BIT  ·  HQ", color = Color(0xFF9DBBFF), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(if (state.isBuffering) "BUFFERING…" else "24-BIT  ·  HQ", color = Color(0xFF9DBBFF), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Text(formatTime(duration), color = TextSecondary, fontSize = 11.sp)
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = TextSecondary, modifier = Modifier.size(21.dp))
+                IconButton(onClick = { PlayerManager.toggleShuffle() }) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (state.shuffle) Blue else TextSecondary, modifier = Modifier.size(21.dp))
+                }
                 IconButton(onClick = { PlayerManager.previous() }) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(28.dp)) }
                 Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4B7BFF), Color(0xFF3A55E8)))).clickable { PlayerManager.toggle() }, contentAlignment = Alignment.Center) {
                     Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play or pause", tint = Color.White, modifier = Modifier.size(34.dp))
                 }
                 IconButton(onClick = { PlayerManager.next() }) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(28.dp)) }
-                Icon(Icons.Rounded.Repeat, contentDescription = "Repeat", tint = TextSecondary, modifier = Modifier.size(21.dp))
+                IconButton(onClick = { PlayerManager.cycleRepeat() }) {
+                    Icon(if (state.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, contentDescription = "Repeat", tint = if (state.repeatMode != 0) Blue else TextSecondary, modifier = Modifier.size(21.dp))
+                }
             }
             state.errorMessage?.let {
                 Spacer(Modifier.height(8.dp))
@@ -229,15 +384,32 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenLyrics: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    sampleQueue.forEach { q ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(null, 40.dp, 10.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(q.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(q.artist, color = TextSecondary, fontSize = 11.sp)
+                    if (state.upNext.isNotEmpty()) {
+                        state.upNext.take(6).forEachIndexed { index, q ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).clickable { PlayerManager.play(q, state.upNext) }.padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Artwork(q.artworkUrl, 40.dp, 10.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(q.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                    Text(q.artist ?: q.publisher ?: "Suggested", color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                                }
+                                Text(if (q.durationSeconds > 0) formatTime(q.durationSeconds * 1000L) else "Suggested", color = TextSecondary, fontSize = 11.sp)
                             }
-                            Text(q.duration, color = TextSecondary, fontSize = 11.sp)
+                        }
+                    } else {
+                        sampleQueue.forEach { q ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Artwork(null, 40.dp, 10.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(q.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text(q.artist, color = TextSecondary, fontSize = 11.sp)
+                                }
+                                Text(q.duration, color = TextSecondary, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -379,8 +551,15 @@ fun LyricsScreen(onBack: () -> Unit) {
             }
         }
         // 3. lyrics.ovh fallback
-        if (foundSynced == null && plainText.isNullOrBlank()) {
+        if (foundSynced == null && plainText.isNullOrBlank() && state.artist.isNotBlank()) {
             runCatching { ApiClient.secondaryLyricsApi.get(state.artist, state.title) }.getOrNull()?.lyrics?.let { plainText = it }
+        }
+        // 4. Saavan server lyrics fallback (itself tries LRCLIB then lyrics.ovh)
+        if (foundSynced == null && plainText.isNullOrBlank()) {
+            runCatching { ApiClient.api.serverLyrics(state.title, state.artist, null, durationSec) }.getOrNull()?.let { res ->
+                res.syncedLyrics?.let { parseLrc(it) }?.takeIf { it.isNotEmpty() }?.let { foundSynced = it }
+                if (foundSynced == null) plainText = res.plainLyrics
+            }
         }
 
         if (foundSynced != null) {
@@ -486,7 +665,9 @@ fun LyricsScreen(onBack: () -> Unit) {
                             Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play or pause", tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                         IconButton(onClick = { PlayerManager.next() }) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(26.dp)) }
-                        Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = TextSecondary, modifier = Modifier.size(19.dp))
+                        IconButton(onClick = { PlayerManager.toggleShuffle() }) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (state.shuffle) Blue else TextSecondary, modifier = Modifier.size(19.dp))
+                        }
                     }
                 }
             }

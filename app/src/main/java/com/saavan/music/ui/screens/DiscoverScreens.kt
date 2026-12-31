@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -60,7 +61,9 @@ import androidx.compose.ui.unit.sp
 import com.saavan.music.data.ApiClient
 import com.saavan.music.data.CatalogItem
 import com.saavan.music.data.Episode
+import com.saavan.music.data.OfflineManager
 import com.saavan.music.data.SessionStore
+import com.saavan.music.data.UpdateManager
 import com.saavan.music.player.PlayerManager
 import com.saavan.music.ui.Artwork
 import com.saavan.music.ui.BottomNav
@@ -129,18 +132,49 @@ fun HomeScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpenLyrics: 
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val update by UpdateManager.update.collectAsState()
 
     LaunchedEffect(Unit) {
         runCatching { ApiClient.api.featured().items }.onSuccess { featured = it.filter { item -> !item.streamUrl.isNullOrBlank() || item.source == "youtube" } }
         runCatching { ApiClient.api.searchCatalog("lofi chill", "song", "jiosaavn", 6).items }.onSuccess { picks = it }
+        UpdateManager.check()
     }
 
     SaavanBackground {
         Column(Modifier.fillMaxSize()) {
-            BrandRow(trailing = { PillTag("24-BIT · HI-RES", Green) })
+            BrandRow(trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    update?.let { u ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(Blue.copy(alpha = 0.22f)).border(1.dp, Blue, CircleShape)
+                                .clickable { UpdateManager.downloadAndInstall(context, u) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Notifications, contentDescription = "Update available", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    PillTag("24-BIT · HI-RES", Green)
+                }
+            })
             SegmentedMusicPodcast(segment) { segment = it; if (it == 1) onTab("podcasts") }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(12.dp))
+                update?.let { u ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1B2A4A)).border(1.dp, Blue, RoundedCornerShape(16.dp))
+                            .clickable { UpdateManager.downloadAndInstall(context, u) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Blue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Update available · v${u.versionName}", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Tap to download and install the new version.", color = TextSecondary, fontSize = 11.sp)
+                        }
+                        Text("Download", color = Color(0xFF9DBBFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 // Hero card: My Rhythm
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
@@ -450,6 +484,11 @@ fun LibraryScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var playlists by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var importUrl by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    var imported by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var importedTitle by remember { mutableStateOf("") }
+    var offlineRefresh by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -490,9 +529,58 @@ fun LibraryScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("+ Spotify", "+ YouTube", "+ Apple Music", "Scan Local").forEach { label ->
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C2233)).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable { message = "$label import is planned. Catalog search already covers JioSaavn and YouTube." }.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                                    Text(label, color = Color(0xFFC3CBE0), fontSize = 11.sp)
+                            listOf("Spotify", "YouTube", "Apple Music", "JioSaavn").forEach { label ->
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C2233)).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable { message = "Paste your $label playlist link below and tap Import." }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                    Text("+ $label", color = Color(0xFFC3CBE0), fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        SaavanField(importUrl, { importUrl = it }, "Paste Spotify / YouTube / Apple Music / JioSaavn playlist link", leading = Icons.Rounded.Search)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Imports stay inside Saavan catalog", color = TextSecondary, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = {
+                                    val link = importUrl.trim()
+                                    if (link.isBlank()) { message = "Paste a playlist link first." }
+                                    else scope.launch {
+                                        importing = true
+                                        message = null
+                                        runCatching { ApiClient.api.importPlaylist(link) }
+                                            .onSuccess { res ->
+                                                imported = res.items
+                                                importedTitle = res.title.ifBlank { res.platform.replaceFirstChar { it.uppercase() } }
+                                                message = "Imported ${res.count} songs from ${res.platform.replaceFirstChar { it.uppercase() }} into Saavan."
+                                            }
+                                            .onFailure { message = "Import failed: ${it.message ?: "check the link"}" }
+                                        importing = false
+                                    }
+                                },
+                                enabled = !importing,
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(if (importing) "Importing…" else "Import", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                        }
+                        if (imported.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text("$importedTitle · ${imported.size} songs", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(6.dp))
+                            imported.take(10).forEach { item ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF141926)).clickable {
+                                        scope.launch { playOrReport(item, imported, context, onOpenPlayer) { message = it } }
+                                    }.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Artwork(item.artworkUrl, 38.dp, 9.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(item.artist ?: "Saavan", color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = TextPrimary, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -528,7 +616,7 @@ fun LibraryScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Playlists", "Albums", "Artists", "Offline").forEachIndexed { i, label ->
                         val active = tab == i
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (active) Blue else Card).border(1.dp, if (active) Blue else CardBorder, RoundedCornerShape(50)).clickable { tab = i }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (active) Blue else Card).border(1.dp, if (active) Blue else CardBorder, RoundedCornerShape(50)).clickable { tab = i; if (i == 3) offlineRefresh++ }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(label, color = if (active) Color.White else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -551,8 +639,32 @@ fun LibraryScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                             }
                         }
                     }
+                } else if (tab == 3) {
+                    val offlineItems = remember(offlineRefresh) { OfflineManager.list() }
+                    if (offlineItems.isEmpty()) {
+                        EmptyState("No offline songs yet. Open a song in the player and tap the download icon.")
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            offlineItems.forEach { item ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF141926)).border(1.dp, CardBorder, RoundedCornerShape(16.dp)).clickable {
+                                        scope.launch { playOrReport(item, offlineItems, context, onOpenPlayer) { message = it } }
+                                    }.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Artwork(item.artworkUrl, 42.dp, 10.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("Offline · ${item.artist ?: ""}", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    EmptyState("No ${listOf("albums", "artists", "offline tracks")[tab - 1]} saved yet.")
+                    EmptyState("No ${listOf("albums", "artists")[tab - 1]} saved yet.")
                 }
                 Spacer(Modifier.height(16.dp))
             }

@@ -98,8 +98,8 @@ private fun ShortcutTile(icon: ImageVector, label: String, modifier: Modifier = 
 
 @Composable
 fun ProfileScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpen: (String) -> Unit) {
-    var name by remember { mutableStateOf(SessionStore.name ?: "Maya Kapoor") }
-    var email by remember { mutableStateOf(SessionStore.email ?: "maya.kapoor@saavan.music") }
+    var name by remember { mutableStateOf(SessionStore.name ?: "") }
+    var email by remember { mutableStateOf(SessionStore.email ?: "") }
     var phone by remember { mutableStateOf(SessionStore.phone ?: "+91") }
 
     LaunchedEffect(Unit) {
@@ -397,7 +397,7 @@ fun SettingsScreen(onBack: () -> Unit, onTab: (String) -> Unit, onOpenPlayer: ()
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Saavan for Mobile", color = TextSecondary, fontSize = 11.sp)
-                    Text("v4.2.0 (Build 908)", color = TextSecondary, fontSize = 11.sp)
+                    Text("v${com.saavan.music.BuildConfig.VERSION_NAME} (Build ${com.saavan.music.BuildConfig.VERSION_CODE})", color = TextSecondary, fontSize = 11.sp)
                 }
                 message?.let {
                     Spacer(Modifier.height(8.dp))
@@ -418,7 +418,7 @@ fun PreferencesScreen(onBack: () -> Unit, onTab: (String) -> Unit, onOpenPlayer:
     var preset by remember { mutableStateOf("Acoustic") }
     var autoplay by remember { mutableStateOf(true) }
     var spatial by remember { mutableStateOf(true) }
-    var vibration by remember { mutableStateOf(true) }
+    var vibration by remember { mutableStateOf(SessionStore.vibration3d) }
     var explicit by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -516,7 +516,7 @@ fun PreferencesScreen(onBack: () -> Unit, onTab: (String) -> Unit, onOpenPlayer:
                         Box(Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
                         ToggleRow("Spatial Audio", "Immersive 3D soundstage on headphones", spatial) { spatial = it; save() }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
-                        ToggleRow("3D Vibration", "Haptic bass & spatial pulse synced to music", vibration, leading = Icons.Rounded.Vibration) { vibration = it; save() }
+                        ToggleRow("3D Vibration", "Haptic bass & spatial pulse synced to music", vibration, leading = Icons.Rounded.Vibration) { vibration = it; SessionStore.vibration3d = it; save() }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
                         ToggleRow("Allow explicit content", "Show tracks marked with explicit lyrics", explicit) { explicit = it; save() }
                     }

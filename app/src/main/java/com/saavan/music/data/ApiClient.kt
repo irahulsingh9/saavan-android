@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.saavan.music.BuildConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
+import okhttp3.Request
+import okhttp3.Response
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -14,7 +18,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Networking with dual-API resilience:
  *  - primary Saavan server + optional backup server (BuildConfig.BACKUP_API_BASE_URL)
- *  - GET retry on network errors, 429 and 5xx
+ *  - automatic retry on network errors, 429 and 5xx
+ *  - automatic switch to the backup host when the primary host is unreachable
  *  - playback URL candidate chain so one failing stream API falls through to the next
  */
 object ApiClient {
@@ -33,33 +38,74 @@ object ApiClient {
                 }
                 chain.proceed(req)
             }
-            .addInterceptor { chain ->
-                val req = chain.request()
-                var attempt = 0
-                while (true) {
-                    try {
-                        val res = chain.proceed(req)
-                        if (req.method == "GET" && (res.code == 429 || res.code >= 500) && attempt < MAX_RETRIES) {
-                            res.close()
+            .addInterceptor(object : Interceptor {
+                override fun intercept(chain: Interceptor.Chain): Response {
+                    var req = chain.request()
+                    var attempt = 0
+                    var usingBackup = false
+                    while (true) {
+                        try {
+                            val res = chain.proceed(req)
+                            if (req.method == "GET" && (res.code == 429 || res.code >= 500) && attempt < MAX_RETRIES) {
+                                res.close()
+                                attempt++
+                                if (!usingBackup) {
+                                    val backupReq = switchToBackup(req)
+                                    if (backupReq != null) {
+                                        req = backupReq
+                                        usingBackup = true
+                                        continue
+                                    }
+                                }
+                                Thread.sleep(350L * attempt.toLong())
+                                continue
+                            }
+                            if (req.method == "GET" && res.code >= 500 && !usingBackup) {
+                                val backupReq = switchToBackup(req)
+                                if (backupReq != null) {
+                                    res.close()
+                                    req = backupReq
+                                    usingBackup = true
+                                    continue
+                                }
+                            }
+                            return res
+                        } catch (e: IOException) {
+                            if (attempt >= MAX_RETRIES) throw e
                             attempt++
+                            if (!usingBackup) {
+                                val backupReq = switchToBackup(req)
+                                if (backupReq != null) {
+                                    req = backupReq
+                                    usingBackup = true
+                                    continue
+                                }
+                            }
+                            if (req.method != "GET") throw e
                             Thread.sleep(350L * attempt.toLong())
-                            continue
                         }
-                        return@addInterceptor res
-                    } catch (e: IOException) {
-                        if (req.method != "GET" || attempt >= MAX_RETRIES) throw e
-                        attempt++
-                        Thread.sleep(350L * attempt.toLong())
                     }
                 }
-                throw IOException("unreachable")
-            }
+            })
         if (BuildConfig.DEBUG) {
             builder.addInterceptor(HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.BASIC
             })
         }
         return builder
+    }
+
+    /** Rewrites the request onto the backup API host (same path + query). */
+    private fun switchToBackup(req: Request): Request? {
+        val backup = backupBaseUrl?.toHttpUrlOrNull() ?: return null
+        val primary = primaryBaseUrl.toHttpUrlOrNull() ?: return null
+        if (req.url.host != primary.host) return null
+        val newUrl = req.url.newBuilder()
+            .scheme(backup.scheme)
+            .host(backup.host)
+            .port(backup.port)
+            .build()
+        return req.newBuilder().url(newUrl).build()
     }
 
     private fun retrofit(baseUrl: String): Retrofit = Retrofit.Builder()
@@ -121,6 +167,7 @@ object ApiClient {
         item.previewUrl?.takeIf { it.startsWith("http") }?.let { out.add(it) }
         if (item.source == "itunes" && item.id.isNotBlank()) {
             out.add(primaryBaseUrl.trimEnd('/') + "/api/catalog/itunes/preview/" + item.id)
+            backupBaseUrl?.let { out.add(it.trimEnd('/') + "/api/catalog/itunes/preview/" + item.id) }
         }
         if (item.source.isNotBlank() && item.id.isNotBlank()) {
             out.add(primaryBaseUrl.trimEnd('/') + "/api/catalog/songs/${item.source}/${item.id}/stream")

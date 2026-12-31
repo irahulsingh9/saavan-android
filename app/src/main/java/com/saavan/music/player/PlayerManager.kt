@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.saavan.music.data.ApiClient
 import com.saavan.music.data.CatalogItem
 import com.saavan.music.data.Episode
+import com.saavan.music.data.OfflineManager
 import com.saavan.music.data.SessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ data class NowPlaying(
     val artist: String = "Haruka Nakamura",
     val artworkUrl: String? = null,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPodcast: Boolean = false,
@@ -33,6 +35,11 @@ data class NowPlaying(
     val links: Map<String, String>? = null,
     val errorMessage: String? = null,
     val activeSource: String? = null,
+    val shuffle: Boolean = false,
+    /** 0 = off, 1 = repeat all, 2 = repeat one */
+    val repeatMode: Int = 0,
+    /** 4-6 suggested songs shown after the current queue ends. */
+    val upNext: List<CatalogItem> = emptyList(),
 )
 
 /** One ExoPlayer for the whole app. UI observes [state]. */
@@ -51,6 +58,16 @@ object PlayerManager {
     private var candidateIndex = 0
     private var currentItem: CatalogItem? = null
 
+    // Playback order (respects shuffle) and the position of the current track inside it.
+    private var order: List<Int> = emptyList()
+    private var orderPos = 0
+
+    private var shuffleEnabled = false
+    private var repeatMode = 0
+
+    // Guards against skipping through the whole queue when every stream fails.
+    private var errorSkipGuard = 0
+
     fun init(context: Context) {
         appContext = context.applicationContext
         if (player != null) return
@@ -60,20 +77,39 @@ object PlayerManager {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
             }
+
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) next()
+                when (state) {
+                    Player.STATE_BUFFERING -> _state.value = _state.value.copy(isBuffering = true)
+                    Player.STATE_READY -> {
+                        errorSkipGuard = 0
+                        _state.value = _state.value.copy(isBuffering = false)
+                    }
+                    Player.STATE_ENDED -> {
+                        _state.value = _state.value.copy(isBuffering = false)
+                        onTrackEnded()
+                    }
+                }
             }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 // Dual-API playback recovery: try the next candidate stream/preview URL.
                 if (candidateIndex + 1 < candidates.size) {
                     candidateIndex++
                     start(candidates[candidateIndex], _state.value.title, _state.value.artist, _state.value.artworkUrl)
-                } else {
-                    _state.value = _state.value.copy(
-                        isPlaying = false,
-                        errorMessage = "Direct audio unavailable. Open the full song on JioSaavn, YouTube, Spotify or Amazon Music below.",
-                    )
+                    return
                 }
+                // Every candidate failed for this track: skip to the next playable track.
+                if (queue.size > 1 && errorSkipGuard < queue.size) {
+                    errorSkipGuard++
+                    next()
+                    return
+                }
+                _state.value = _state.value.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = "Direct audio unavailable. Open the full song on JioSaavn, YouTube, Spotify or Amazon Music below.",
+                )
             }
         })
         scope.launch {
@@ -91,13 +127,22 @@ object PlayerManager {
 
     /** Plays a catalog song using ordered dual-API playback candidates. */
     fun play(item: CatalogItem, list: List<CatalogItem> = listOf(item)): Boolean {
-        val urls = ApiClient.playbackCandidates(item)
+        val idx = list.indexOfFirst { it.id == item.id && it.source == item.source }.let { if (it >= 0) it else 0 }
+        return playAt(item, list, idx)
+    }
+
+    fun currentItemOrNull(): CatalogItem? = currentItem
+
+    private fun playAt(item: CatalogItem, list: List<CatalogItem>, index: Int): Boolean {
+        val offline = OfflineManager.localUrl(item)
+        val urls = if (offline != null) listOf(offline) + ApiClient.playbackCandidates(item) else ApiClient.playbackCandidates(item)
         if (urls.isEmpty()) return false
         queue = list
-        queueIndex = list.indexOfFirst { it.id == item.id && it.source == item.source }
+        queueIndex = index
         currentItem = item
         candidates = urls
         candidateIndex = 0
+        reuseOrRebuildOrder()
         _state.value = NowPlaying(
             source = item.source,
             id = item.id,
@@ -105,10 +150,13 @@ object PlayerManager {
             artist = item.artist ?: item.publisher ?: "",
             artworkUrl = item.artworkUrl,
             isPlaying = true,
+            isBuffering = true,
             durationMs = item.durationSeconds * 1000L,
             webUrl = item.webUrl,
             links = item.links,
             activeSource = item.source,
+            shuffle = shuffleEnabled,
+            repeatMode = repeatMode,
         )
         start(urls[0], item.title, item.artist ?: "", item.artworkUrl)
         recordPlay(item, 0)
@@ -119,10 +167,7 @@ object PlayerManager {
     fun playYouTube(item: CatalogItem): Boolean {
         val videoId = item.youtubeId?.takeIf { it.isNotBlank() } ?: item.id
         if (videoId.isBlank()) return false
-        queue = emptyList()
-        queueIndex = -1
-        candidates = emptyList()
-        currentItem = null
+        resetQueue()
         player?.pause()
         _state.value = NowPlaying(
             source = "youtube",
@@ -135,6 +180,8 @@ object PlayerManager {
             isYouTube = true,
             webUrl = item.webUrl ?: "https://www.youtube.com/watch?v=$videoId",
             links = item.links,
+            shuffle = shuffleEnabled,
+            repeatMode = repeatMode,
         )
         recordPlay(item, 0)
         return true
@@ -143,11 +190,9 @@ object PlayerManager {
     fun playEpisode(ep: Episode, artworkUrl: String?, publisher: String) {
         val urls = listOfNotNull(ep.audioUrl, ep.audioUrl?.let { ApiClient.absoluteUrl(it) }).distinct()
         if (urls.isEmpty()) return
-        queue = emptyList()
-        queueIndex = -1
+        resetQueue()
         candidates = urls
         candidateIndex = 0
-        currentItem = null
         _state.value = NowPlaying(
             source = "podcast",
             id = ep.id,
@@ -155,10 +200,24 @@ object PlayerManager {
             artist = publisher,
             artworkUrl = ep.artworkUrl ?: artworkUrl,
             isPlaying = true,
+            isBuffering = true,
             durationMs = ep.durationSeconds * 1000L,
             isPodcast = true,
+            shuffle = shuffleEnabled,
+            repeatMode = repeatMode,
         )
         start(urls[0], ep.title, publisher, ep.artworkUrl ?: artworkUrl)
+    }
+
+    private fun resetQueue() {
+        queue = emptyList()
+        queueIndex = -1
+        order = emptyList()
+        orderPos = 0
+        candidates = emptyList()
+        candidateIndex = 0
+        currentItem = null
+        errorSkipGuard = 0
     }
 
     /** Opens the official licensed platform for the current track. */
@@ -193,11 +252,64 @@ object PlayerManager {
         if (p.isPlaying) p.pause() else p.play()
     }
 
+    /** Called when a track reaches its natural end. */
+    private fun onTrackEnded() {
+        if (repeatMode == 2) {
+            // Repeat one: replay the current track.
+            player?.seekTo(0)
+            player?.play()
+            return
+        }
+        if (queue.isEmpty() || queueIndex < 0) {
+            playSuggestions()
+            return
+        }
+        if (repeatMode == 0 && !shuffleEnabled && orderPos >= order.size - 1) {
+            // Repeat off at the end of the list: continue with suggested songs.
+            playSuggestions()
+            return
+        }
+        next()
+    }
+
+    /** Fetches 4-6 playable songs based on the current track and starts the first one. */
+    private fun playSuggestions() {
+        val item = currentItem
+        val seed = listOfNotNull(item?.artist, item?.title)
+            .filter { it.isNotBlank() }.joinToString(" ").trim()
+            .ifBlank { _state.value.artist.ifBlank { "top hits" } }
+        scope.launch {
+            val primary = runCatching { ApiClient.api.suggestions(seed, 6) }.getOrNull()?.items ?: emptyList()
+            val suggestions = primary.ifEmpty {
+                runCatching { ApiClient.api.suggestions("top hits", 6) }.getOrNull()?.items ?: emptyList()
+            }
+            var played = false
+            for (candidate in suggestions) {
+                if (play(candidate, suggestions)) { played = true; break }
+            }
+            if (played) {
+                _state.value = _state.value.copy(upNext = suggestions)
+            } else {
+                _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
+            }
+        }
+    }
+
+    /**
+     * Advances to the next track. Skips items that have no playable stream so a single
+     * bad song never leaves the player stuck or silent.
+     */
     fun next() {
         if (queue.isEmpty() || queueIndex < 0) return
-        val nextIndex = (queueIndex + 1) % queue.size
-        val item = queue[nextIndex]
-        if (!play(item, queue)) queueIndex = nextIndex
+        rebuildOrderIfStale()
+        if (order.isEmpty()) return
+        repeat(order.size) {
+            orderPos = (orderPos + 1) % order.size
+            val idx = order[orderPos]
+            if (playAt(queue[idx], queue, idx)) return
+        }
+        // Nothing in the queue is playable.
+        _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
     }
 
     fun previous() {
@@ -207,13 +319,58 @@ object PlayerManager {
             return
         }
         if (queue.isEmpty() || queueIndex < 0) return
-        val prevIndex = (queueIndex - 1 + queue.size) % queue.size
-        val item = queue[prevIndex]
-        if (!play(item, queue)) queueIndex = prevIndex
+        rebuildOrderIfStale()
+        if (order.isEmpty()) return
+        repeat(order.size) {
+            orderPos = (orderPos - 1 + order.size) % order.size
+            val idx = order[orderPos]
+            if (playAt(queue[idx], queue, idx)) return
+        }
     }
 
     fun seekTo(ms: Long) {
         player?.seekTo(ms.coerceAtLeast(0))
+    }
+
+    fun toggleShuffle() {
+        shuffleEnabled = !shuffleEnabled
+        rebuildOrder()
+        _state.value = _state.value.copy(shuffle = shuffleEnabled)
+    }
+
+    /** Cycles repeat: off -> all -> one -> off. */
+    fun cycleRepeat() {
+        repeatMode = (repeatMode + 1) % 3
+        _state.value = _state.value.copy(repeatMode = repeatMode)
+    }
+
+    private fun rebuildOrder() {
+        if (queue.isEmpty()) {
+            order = emptyList()
+            orderPos = 0
+            return
+        }
+        val indices = queue.indices.toList()
+        order = if (shuffleEnabled) indices.shuffled() else indices
+        orderPos = order.indexOf(queueIndex).let { if (it >= 0) it else 0 }
+    }
+
+    private fun rebuildOrderIfStale() {
+        if (order.size != queue.size) rebuildOrder()
+        else if (queueIndex in queue.indices && order.getOrNull(orderPos) != queueIndex) {
+            val pos = order.indexOf(queueIndex)
+            if (pos >= 0) orderPos = pos
+        }
+    }
+
+    /** Rebuilds the order only when starting a new queue, otherwise keeps the current position. */
+    private fun reuseOrRebuildOrder() {
+        if (order.size != queue.size) {
+            rebuildOrder()
+        } else {
+            val pos = order.indexOf(queueIndex)
+            orderPos = if (pos >= 0) pos else 0
+        }
     }
 
     private fun recordPlay(item: CatalogItem, seconds: Int) {
