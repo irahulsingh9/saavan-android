@@ -4,7 +4,7 @@ import com.google.gson.annotations.SerializedName
 
 data class OtpRequest(val phone: String)
 data class OtpRequestBody(val phone: String, val otp: String, val requestId: Long? = null)
-data class OtpRequestResponse(val requestId: Long = 0, val expiresIn: Int = 0)
+data class OtpRequestResponse(val requestId: Long = 0, val expiresIn: Int = 0, val otp: String? = null)
 data class TokenResponse(
     val accessToken: String = "",
     val refreshToken: String = "",

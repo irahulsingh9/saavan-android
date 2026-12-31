@@ -18,6 +18,12 @@ interface SaavanApi {
     @POST("auth/otp/verify")
     suspend fun verifyOtp(@Body body: OtpRequestBody): TokenResponse
 
+    @POST("auth/google")
+    suspend fun googleSignIn(@Body body: Map<String, String>): TokenResponse
+
+    @POST("auth/facebook")
+    suspend fun facebookSignIn(@Body body: Map<String, String>): TokenResponse
+
     @POST("auth/token/refresh")
     suspend fun refresh(@Body body: RefreshBody): TokenResponse
 

@@ -86,5 +86,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
 
+    // Google Sign-In
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // Facebook Sign-In
+    implementation("com.facebook.android:facebook-login:17.0.2")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -1,5 +1,8 @@
 package com.saavan.music.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +64,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import com.facebook.login.LoginManager
+import com.saavan.music.R
 import com.saavan.music.data.ApiClient
 import com.saavan.music.data.Genre
 import com.saavan.music.data.GenreSaveBody
@@ -152,21 +159,19 @@ fun OutlineButton(text: String, modifier: Modifier = Modifier, onClick: () -> Un
 }
 
 @Composable
-private fun SocialButton(label: String, letter: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SocialButton(label: String, icon: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Card)
+            .background(if (enabled) Card else Card.copy(alpha = 0.5f))
             .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-            Text(letter, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
+        icon()
         Spacer(Modifier.width(8.dp))
         Text(label, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
@@ -174,8 +179,13 @@ private fun SocialButton(label: String, letter: String, color: Color, modifier: 
 
 @Composable
 fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
+    val visible = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible.value = true }
+    val alpha by animateFloatAsState(targetValue = if (visible.value) 1f else 0f, animationSpec = tween(800), label = "splashAlpha")
+    val scale by animateFloatAsState(targetValue = if (visible.value) 1f else 0.6f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashScale")
+    val slideUp by animateFloatAsState(targetValue = if (visible.value) 0f else 40f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashSlide")
     SaavanBackground {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).graphicsLayer { this.alpha = alpha; this.translationY = slideUp }) {
             Spacer(Modifier.height(26.dp))
             Row(
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF141B2C)).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -196,7 +206,7 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
                         ).border(1.dp, Color(0xFF3B3A8A), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Green, modifier = Modifier.size(84.dp))
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Green, modifier = Modifier.size(84.dp).graphicsLayer { scaleX = scale; scaleY = scale })
                     }
                 }
             }
@@ -233,6 +243,58 @@ fun SplashScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
 
 @Composable
 fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser: Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var googleMessage by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val googleConfigured = context.getString(R.string.google_web_client_id) != "YOUR_GOOGLE_WEB_CLIENT_ID"
+    val facebookConfigured = context.getString(R.string.facebook_app_id) != "YOUR_FACEBOOK_APP_ID"
+    val googleLauncher = rememberGoogleSignInLauncher { account ->
+        if (account != null) {
+            val idToken = account.idToken
+            if (idToken.isNullOrBlank()) {
+                googleMessage = "Google sign-in failed: missing id token."
+                return@rememberGoogleSignInLauncher
+            }
+            scope.launch {
+                loading = true
+                googleMessage = null
+                try {
+                    val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to idToken))
+                    SessionStore.saveTokens(tokens, account.email)
+                    googleMessage = "Signed in as ${account.email}"
+                    onSuccess(false)
+                } catch (e: Exception) {
+                    googleMessage = "Google sign-in failed: ${e.message ?: "server error"}"
+                } finally {
+                    loading = false
+                }
+            }
+        } else {
+            googleMessage = "Google sign-in failed or cancelled."
+        }
+    }
+    val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
+        if (token != null) {
+            scope.launch {
+                loading = true
+                googleMessage = null
+                try {
+                    val tokens = ApiClient.api.facebookSignIn(mapOf("accessToken" to token))
+                    SessionStore.saveTokens(tokens, null)
+                    googleMessage = "Facebook sign-in successful."
+                    onSuccess(false)
+                } catch (e: Exception) {
+                    googleMessage = "Facebook sign-in failed: ${e.message ?: "server error"}"
+                } finally {
+                    loading = false
+                }
+            }
+        } else {
+            googleMessage = "Facebook sign-in failed: ${error ?: "unknown error"}"
+        }
+    }
     var tab by remember { mutableStateOf(0) }
     var phone by remember { mutableStateOf("+91") }
     var email by remember { mutableStateOf("") }
@@ -240,9 +302,6 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
     var otpSent by remember { mutableStateOf(false) }
     var otp by remember { mutableStateOf("") }
     var requestId by remember { mutableStateOf<Long?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     SaavanBackground {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -250,10 +309,19 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onBack)
                 Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Language, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("EN", color = TextPrimary, fontSize = 12.sp)
+                var langExpanded by remember { mutableStateOf(false) }
+                var selectedLang by remember { mutableStateOf("English") }
+                Box {
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, CardBorder, RoundedCornerShape(50)).clickable { langExpanded = true }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(selectedLang.take(2).uppercase(), color = TextPrimary, fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = langExpanded, onDismissRequest = { langExpanded = false }) {
+                        worldLanguages.forEach { (code, name) ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = { selectedLang = name; langExpanded = false })
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(54.dp))
@@ -315,7 +383,8 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
                             val res = ApiClient.api.requestOtp(OtpRequest(cleanPhone))
                             requestId = res.requestId
                             otpSent = true
-                            message = "OTP sent (request #${res.requestId}). Enter the code from SMS."
+                            if (res.otp != null) otp = res.otp
+                            message = if (res.otp != null) "OTP: ${res.otp} (request #${res.requestId})" else "OTP sent (request #${res.requestId}). Enter the code from SMS."
                         } else {
                             val verifiedPhone = if (tab == 0) phone else "+910000000000"
                             val tokens = ApiClient.api.verifyOtp(OtpRequestBody(verifiedPhone, otp, requestId))
@@ -338,8 +407,26 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SocialButton("Google", "G", Color(0xFF4285F4), Modifier.weight(1f)) { message = "Google sign-in is not enabled yet. Use phone OTP." }
-                SocialButton("Facebook", "f", Color(0xFF1877F2), Modifier.weight(1f)) { message = "Facebook sign-in is not enabled yet. Use phone OTP." }
+                SocialButton("Google", icon = {
+                    androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
+                }, Modifier.weight(1f), enabled = googleConfigured) {
+                    if (!googleConfigured) { googleMessage = "Google sign-in not configured. Set google_web_client_id."; return@SocialButton }
+                    val client = createGoogleSignInClient(context)
+                    googleLauncher.launch(client.signInIntent)
+                }
+                SocialButton("Facebook", icon = {
+                    androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
+                }, Modifier.weight(1f), enabled = facebookConfigured) {
+                    if (!facebookConfigured) { googleMessage = "Facebook sign-in not configured. Set facebook_app_id."; return@SocialButton }
+                    LoginManager.getInstance().logInWithReadPermissions(
+                        context as android.app.Activity,
+                        listOf("email", "public_profile")
+                    )
+                }
+            }
+            googleMessage?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = if (it.contains("failed") || it.contains("Failed")) Color(0xFFFF8A8A) else Green, fontSize = 12.sp)
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -353,16 +440,65 @@ fun LoginScreen(onBack: () -> Unit, onSignUp: () -> Unit, onSuccess: (isNewUser:
 }
 
 @Composable
-fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -> Unit) {
+fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -> Unit, onSuccess: (isNewUser: Boolean) -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var socialMessage by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val googleConfigured = context.getString(R.string.google_web_client_id) != "YOUR_GOOGLE_WEB_CLIENT_ID"
+    val facebookConfigured = context.getString(R.string.facebook_app_id) != "YOUR_FACEBOOK_APP_ID"
+    val googleLauncher = rememberGoogleSignInLauncher { account ->
+        if (account != null) {
+            val idToken = account.idToken
+            if (idToken.isNullOrBlank()) {
+                socialMessage = "Google sign-up failed: missing id token."
+                return@rememberGoogleSignInLauncher
+            }
+            scope.launch {
+                loading = true
+                socialMessage = null
+                try {
+                    val tokens = ApiClient.api.googleSignIn(mapOf("idToken" to idToken))
+                    SessionStore.saveTokens(tokens, account.email)
+                    socialMessage = "Signed up as ${account.email}"
+                    onSuccess(true)
+                } catch (e: Exception) {
+                    socialMessage = "Google sign-up failed: ${e.message ?: "server error"}"
+                } finally {
+                    loading = false
+                }
+            }
+        } else {
+            socialMessage = "Google sign-up failed or cancelled."
+        }
+    }
+    val fbCallbackManager = rememberFacebookLoginCallback { token, error ->
+        if (token != null) {
+            scope.launch {
+                loading = true
+                socialMessage = null
+                try {
+                    val tokens = ApiClient.api.facebookSignIn(mapOf("accessToken" to token))
+                    SessionStore.saveTokens(tokens, null)
+                    socialMessage = "Facebook sign-up successful."
+                    onSuccess(true)
+                } catch (e: Exception) {
+                    socialMessage = "Facebook sign-up failed: ${e.message ?: "server error"}"
+                } finally {
+                    loading = false
+                }
+            }
+        } else {
+            socialMessage = "Facebook sign-up failed: ${error ?: "unknown error"}"
+        }
+    }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("+91") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var agree by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     SaavanBackground {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -429,7 +565,8 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
                         } else {
                             SessionStore.name = name
                             SessionStore.email = email
-                            ApiClient.api.requestOtp(OtpRequest(phone))
+                            val res = ApiClient.api.requestOtp(OtpRequest(phone))
+                            message = if (res.otp != null) "OTP: ${res.otp}. Use it to verify your phone." else "OTP sent. Verify your phone to continue."
                             onCreated(phone)
                         }
                     } catch (e: Exception) {
@@ -447,8 +584,26 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCreated: (String) -
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SocialButton("Google", "G", Color(0xFF4285F4), Modifier.weight(1f)) { message = "Google sign-up is not enabled yet. Use phone OTP." }
-                SocialButton("Facebook", "f", Color(0xFF1877F2), Modifier.weight(1f)) { message = "Facebook sign-up is not enabled yet. Use phone OTP." }
+                SocialButton("Google", icon = {
+                    androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_google), contentDescription = "Google", modifier = Modifier.size(20.dp))
+                }, Modifier.weight(1f), enabled = googleConfigured) {
+                    if (!googleConfigured) { socialMessage = "Google sign-in not configured. Set google_web_client_id."; return@SocialButton }
+                    val client = createGoogleSignInClient(context)
+                    googleLauncher.launch(client.signInIntent)
+                }
+                SocialButton("Facebook", icon = {
+                    androidx.compose.material3.Icon(painter = androidx.compose.ui.res.painterResource(id = com.saavan.music.R.drawable.ic_facebook), contentDescription = "Facebook", modifier = Modifier.size(20.dp))
+                }, Modifier.weight(1f), enabled = facebookConfigured) {
+                    if (!facebookConfigured) { socialMessage = "Facebook sign-in not configured. Set facebook_app_id."; return@SocialButton }
+                    LoginManager.getInstance().logInWithReadPermissions(
+                        context as android.app.Activity,
+                        listOf("email", "public_profile")
+                    )
+                }
+            }
+            socialMessage?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = if (it.contains("failed") || it.contains("Failed")) Color(0xFFFF8A8A) else Green, fontSize = 12.sp)
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -533,6 +688,28 @@ private fun PrivacySection(title: String, body: String) {
         }
     }
 }
+
+private val worldLanguages = listOf(
+    "af" to "Afrikaans", "sq" to "Albanian", "am" to "Amharic", "ar" to "Arabic", "hy" to "Armenian",
+    "az" to "Azerbaijani", "eu" to "Basque", "be" to "Belarusian", "bn" to "Bengali", "bs" to "Bosnian",
+    "bg" to "Bulgarian", "ca" to "Catalan", "ceb" to "Cebuano", "ny" to "Chichewa", "zh-CN" to "Chinese (Simplified)",
+    "zh-TW" to "Chinese (Traditional)", "co" to "Corsican", "hr" to "Croatian", "cs" to "Czech", "da" to "Danish",
+    "nl" to "Dutch", "en" to "English", "eo" to "Esperanto", "et" to "Estonian", "tl" to "Filipino", "fi" to "Finnish",
+    "fr" to "French", "fy" to "Frisian", "gl" to "Galician", "ka" to "Georgian", "de" to "German", "el" to "Greek",
+    "gu" to "Gujarati", "ht" to "Haitian Creole", "ha" to "Hausa", "haw" to "Hawaiian", "iw" to "Hebrew", "hi" to "Hindi",
+    "hmn" to "Hmong", "hu" to "Hungarian", "is" to "Icelandic", "ig" to "Igbo", "id" to "Indonesian", "ga" to "Irish",
+    "it" to "Italian", "ja" to "Japanese", "jw" to "Javanese", "kn" to "Kannada", "kk" to "Kazakh", "km" to "Khmer",
+    "ko" to "Korean", "ku" to "Kurdish", "ky" to "Kyrgyz", "lo" to "Lao", "la" to "Latin", "lv" to "Latvian",
+    "lt" to "Lithuanian", "lb" to "Luxembourgish", "mk" to "Macedonian", "mg" to "Malagasy", "ms" to "Malay",
+    "ml" to "Malayalam", "mt" to "Maltese", "mi" to "Maori", "mr" to "Marathi", "mn" to "Mongolian", "my" to "Myanmar",
+    "ne" to "Nepali", "no" to "Norwegian", "or" to "Odia", "ps" to "Pashto", "fa" to "Persian", "pl" to "Polish",
+    "pt" to "Portuguese", "pa" to "Punjabi", "ro" to "Romanian", "ru" to "Russian", "sm" to "Samoan", "gd" to "Scots Gaelic",
+    "sr" to "Serbian", "st" to "Sesotho", "sn" to "Shona", "sd" to "Sindhi", "si" to "Sinhala", "sk" to "Slovak",
+    "sl" to "Slovenian", "so" to "Somali", "es" to "Spanish", "su" to "Sundanese", "sw" to "Swahili", "sv" to "Swedish",
+    "tg" to "Tajik", "ta" to "Tamil", "te" to "Telugu", "th" to "Thai", "tr" to "Turkish", "uk" to "Ukrainian",
+    "ur" to "Urdu", "ug" to "Uyghur", "uz" to "Uzbek", "vi" to "Vietnamese", "cy" to "Welsh", "xh" to "Xhosa",
+    "yi" to "Yiddish", "yo" to "Yoruba", "zu" to "Zulu"
+)
 
 private val vibeChips = listOf(
     "Bollywood" to "♪", "Electronic" to "▮▮", "Jazz" to "▥", "Punjabi" to "ϟ",

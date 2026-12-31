@@ -311,6 +311,17 @@ fun SearchScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
         }
     }
 
+    // Instant search: debounce 300ms then search automatically as user types
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            results = emptyList()
+            message = null
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(300)
+        runSearch(query)
+    }
+
     SaavanBackground {
         Column(Modifier.fillMaxSize()) {
             BrandRow()

@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Saavan</string>
+    <!-- Replace with your Google OAuth Web client ID from Google Cloud Console -->
+    <string name="google_web_client_id">YOUR_GOOGLE_WEB_CLIENT_ID</string>
+    <!-- Replace with your Facebook App ID from Facebook Developer Console -->
+    <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID</string>
+    <string name="fb_login_protocol_scheme">fbYOUR_FACEBOOK_APP_ID</string>
 </resources>
