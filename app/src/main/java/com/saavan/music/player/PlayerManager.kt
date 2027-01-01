@@ -68,6 +68,9 @@ object PlayerManager {
     // Guards against skipping through the whole queue when every stream fails.
     private var errorSkipGuard = 0
 
+    // True after the official 30s preview lookup was tried for the current track.
+    private var previewTried = false
+
     fun init(context: Context) {
         appContext = context.applicationContext
         if (player != null) return
@@ -99,17 +102,14 @@ object PlayerManager {
                     start(candidates[candidateIndex], _state.value.title, _state.value.artist, _state.value.artworkUrl)
                     return
                 }
-                // Every candidate failed for this track: skip to the next playable track.
-                if (queue.size > 1 && errorSkipGuard < queue.size) {
-                    errorSkipGuard++
-                    next()
+                // Second API: catalog items without a direct stream (for example JioSaavn
+                // metadata-only results) fall back to the official iTunes 30s preview.
+                if (!previewTried) {
+                    previewTried = true
+                    resolvePreviewFallback()
                     return
                 }
-                _state.value = _state.value.copy(
-                    isPlaying = false,
-                    isBuffering = false,
-                    errorMessage = "Direct audio unavailable. Open the full song on JioSaavn, YouTube, Spotify or Amazon Music below.",
-                )
+                handlePlaybackFailed()
             }
         })
         scope.launch {
@@ -123,6 +123,52 @@ object PlayerManager {
                 delay(500)
             }
         }
+    }
+
+    /** Looks up an official iTunes preview when the primary stream API fails. */
+    private fun resolvePreviewFallback() {
+        val title = _state.value.title
+        val artist = _state.value.artist
+        val q = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ").trim()
+        if (q.isBlank()) { handlePlaybackFailed(); return }
+        _state.value = _state.value.copy(isBuffering = true, isPlaying = true, errorMessage = null)
+        scope.launch {
+            val alt = runCatching {
+                ApiClient.api.itunesSearch(q, 5).items.firstOrNull { !it.previewUrl.isNullOrBlank() }
+            }.getOrNull() ?: runCatching {
+                ApiClient.directItunesApi.search(q, limit = 5).results.firstOrNull { it.previewUrl != null }?.toCatalogItem()
+            }.getOrNull()
+            val url = alt?.previewUrl?.takeIf { it.startsWith("http") }
+                ?: alt?.let { ApiClient.absoluteUrl(it.streamUrl) }
+            if (url != null) {
+                candidates = listOf(url)
+                candidateIndex = 0
+                _state.value = _state.value.copy(
+                    isBuffering = true,
+                    isPlaying = true,
+                    activeSource = "preview",
+                    errorMessage = null,
+                    artworkUrl = _state.value.artworkUrl ?: alt?.artworkUrl,
+                )
+                start(url, title, artist, _state.value.artworkUrl)
+            } else {
+                handlePlaybackFailed()
+            }
+        }
+    }
+
+    private fun handlePlaybackFailed() {
+        // Every candidate failed for this track: skip to the next playable track.
+        if (queue.size > 1 && errorSkipGuard < queue.size) {
+            errorSkipGuard++
+            next()
+            return
+        }
+        _state.value = _state.value.copy(
+            isPlaying = false,
+            isBuffering = false,
+            errorMessage = "Direct audio unavailable. Open the full song on JioSaavn, YouTube, Spotify or Amazon Music below.",
+        )
     }
 
     /** Plays a catalog song using ordered dual-API playback candidates. */
@@ -142,6 +188,7 @@ object PlayerManager {
         currentItem = item
         candidates = urls
         candidateIndex = 0
+        previewTried = false
         reuseOrRebuildOrder()
         _state.value = NowPlaying(
             source = item.source,
@@ -193,6 +240,7 @@ object PlayerManager {
         resetQueue()
         candidates = urls
         candidateIndex = 0
+        previewTried = false
         _state.value = NowPlaying(
             source = "podcast",
             id = ep.id,
@@ -218,6 +266,7 @@ object PlayerManager {
         candidateIndex = 0
         currentItem = null
         errorSkipGuard = 0
+        previewTried = false
     }
 
     /** Opens the official licensed platform for the current track. */
@@ -386,7 +435,7 @@ object PlayerManager {
                     )
                 )
             }
-            SessionStore.addRecentSearch(item.title)
+            SessionStore.addRecentPlay(item)
         }
     }
 }

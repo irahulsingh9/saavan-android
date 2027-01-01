@@ -51,6 +51,7 @@ data class CatalogItem(
     val viewCount: Long? = null,
     val publishedAt: String? = null,
     val songCount: Int = 0,
+    val episodeCount: Int = 0,
     val category: String? = null,
     val description: String? = null,
     val featured: Boolean? = null,

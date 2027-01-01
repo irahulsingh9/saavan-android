@@ -68,6 +68,25 @@ object SessionStore {
         recentSearches = listOf(q.trim()) + recentSearches.filterNot { it.equals(q.trim(), true) }
     }
 
+    /** Recently played songs (separate from search history). */
+    var recentPlays: List<com.saavan.music.data.CatalogItem>
+        get() = runCatching {
+            val raw = prefs.getString("recent_plays", null) ?: return emptyList()
+            val arr = com.google.gson.Gson().fromJson(raw, Array<com.saavan.music.data.CatalogItem>::class.java)
+            arr?.toList() ?: emptyList()
+        }.getOrDefault(emptyList())
+        set(value) {
+            runCatching {
+                prefs.edit().putString("recent_plays", com.google.gson.Gson().toJson(value.take(8))).apply()
+            }
+        }
+
+    fun addRecentPlay(item: com.saavan.music.data.CatalogItem) {
+        if (item.id.isBlank() || item.source.isBlank()) return
+        val updated = listOf(item) + recentPlays.filterNot { it.id == item.id && it.source == item.source }
+        recentPlays = updated.take(8)
+    }
+
     fun saveTokens(tokens: TokenResponse, phoneNumber: String?) {
         accessToken = tokens.accessToken
         refreshToken = tokens.refreshToken

@@ -101,7 +101,27 @@ private suspend fun playOrReport(item: CatalogItem, list: List<CatalogItem>, con
         if (PlayerManager.playYouTube(item)) onOpenPlayer() else onMessage("This YouTube item cannot play right now.")
         return
     }
-    if (PlayerManager.play(item, list)) { onOpenPlayer(); return }
+    // Items without a direct stream (for example JioSaavn metadata-only results) resolve an
+    // official 30s preview first so playback starts immediately instead of failing.
+    var target = item
+    if (item.streamType == "external" || item.streamUrl.isNullOrBlank()) {
+        val q = listOfNotNull(item.artist, item.title).filter { it.isNotBlank() }.joinToString(" ")
+        val alt = runCatching {
+            ApiClient.api.itunesSearch(q, 5).items.firstOrNull { !it.previewUrl.isNullOrBlank() }
+        }.getOrNull() ?: runCatching {
+            ApiClient.directItunesApi.search(q, limit = 5).results.firstOrNull { it.previewUrl != null }?.toCatalogItem()
+        }.getOrNull()
+        if (alt != null) {
+            target = item.copy(
+                streamType = alt.streamType ?: "preview",
+                streamUrl = alt.streamUrl ?: alt.previewUrl,
+                previewUrl = alt.previewUrl ?: alt.streamUrl,
+                artworkUrl = item.artworkUrl ?: alt.artworkUrl,
+            )
+        }
+    }
+    val playList = list.map { if (it.source == item.source && it.id == item.id) target else it }
+    if (PlayerManager.play(target, playList)) { onOpenPlayer(); return }
 
     // Second API: iTunes official preview lookup using title + artist.
     val q = listOfNotNull(item.artist, item.title).filter { it.isNotBlank() }.joinToString(" ")
@@ -223,21 +243,44 @@ fun HomeScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit, onOpenLyrics: 
                     Text(it, color = Color(0xFF9DBBFF), fontSize = 12.sp)
                 }
                 SectionTitle("Recently played", trailing = "See all")
-                val recent = SessionStore.recentSearches.take(4)
-                val recentItems = if (recent.isEmpty()) listOf("Rain on Shinjuku" to "Haruka Nakamura", "Golden Rhodes" to "Julian Mercer", "Blue Velvet Hour" to "Clara Vance", "Neon Echoes" to "Kiasmos")
-                else recent.map { it to "Recently played" }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recentItems.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { (title, artist) ->
-                                Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF141926)).border(1.dp, CardBorder, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Artwork(null, 38.dp, 9.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(title, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(artist, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val recentPlays = SessionStore.recentPlays.take(4)
+                if (recentPlays.isEmpty()) {
+                    val recentItems = listOf("Rain on Shinjuku" to "Haruka Nakamura", "Golden Rhodes" to "Julian Mercer", "Blue Velvet Hour" to "Clara Vance", "Neon Echoes" to "Kiasmos")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        recentItems.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { (title, artist) ->
+                                    Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF141926)).border(1.dp, CardBorder, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Artwork(null, 38.dp, 9.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(title, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(artist, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        recentPlays.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { item ->
+                                    Row(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF141926)).border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                                            .clickable { scope.launch { playOrReport(item, recentPlays, context, onOpenPlayer) { message = it } } }.padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Artwork(item.artworkUrl, 38.dp, 9.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(item.title, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(item.artist ?: item.source, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -719,6 +762,7 @@ fun PodcastsScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
         }
     }
 
+    val heroPodcast = podcasts.firstOrNull()
     SaavanBackground {
         Column(Modifier.fillMaxSize()) {
             BrandRow(trailing = { PillTag("GLOBAL · 50", Blue) })
@@ -745,9 +789,9 @@ fun PodcastsScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                             Artwork(null, 64.dp, 32.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(podcasts.firstOrNull()?.title ?: "Figuring Out", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Raj Shamani · India", color = Color(0xFFC3CBE8), fontSize = 12.sp)
-                                Text("22M+ YouTube", color = TextSecondary, fontSize = 11.sp)
+                                Text(heroPodcast?.title ?: "Figuring Out", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(heroPodcast?.publisher ?: heroPodcast?.artist ?: "Raj Shamani", color = Color(0xFFC3CBE8), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${heroPodcast?.category ?: "Top chart"} · ${heroPodcast?.episodeCount ?: 0} episodes", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box(Modifier.size(44.dp).clip(CircleShape).background(Blue).clickable {
                                 val first = podcasts.firstOrNull() ?: CatalogItem(source = "itunes", id = "", title = "Figuring Out", publisher = "Raj Shamani")
@@ -829,7 +873,7 @@ fun PodcastsScreen(onTab: (String) -> Unit, onOpenPlayer: () -> Unit) {
                 }
             }
             MiniPlayer(onOpenPlayer)
-            BottomNav("Create", onTab)
+            BottomNav("Home", onTab)
         }
     }
 }

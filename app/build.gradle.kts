@@ -15,8 +15,8 @@ android {
         applicationId = "com.saavan.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40400
-        versionName = "4.4.0"
+        versionCode = 40500
+        versionName = "4.5.0"
         val apiBase = (project.findProperty("saavan.apiBaseUrl") as String?) ?: "https://saavan-server.onrender.com/"
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
         val backupBase = (project.findProperty("saavan.backupApiBaseUrl") as String?) ?: ""
